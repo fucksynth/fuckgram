@@ -875,6 +875,14 @@ void MainMenu::setupMenu() {
 	)->setClickedCallback([=] {
 		controller->showSettings();
 	});
+	if (Plugins::HasPluginManager()) {
+		addAction(
+			tr::fg_plugins(),
+			{ &st::menuIconBotCommands }
+		)->setClickedCallback([=] {
+			Plugins::OpenPluginManager(controller);
+		});
+	}
 	// PLUGIN-HOOK: main_menu
 	for (auto &item : Plugins::MainMenuItems()) {
 		addAction(

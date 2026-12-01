@@ -67,6 +67,8 @@ struct CatalogSource {
 	int generation = 0;
 	// "owner/name" for a GitHub repository; `username` is its key then.
 	QString repository;
+	// Loaded with the others but not listed in the catalog.
+	bool hidden = false;
 
 	[[nodiscard]] int validCount() const;
 };

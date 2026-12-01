@@ -24,6 +24,7 @@
 #include "styles/style_ayu_settings.h"
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
+#include "plugins/plugins_hooks.h"
 #include "styles/style_settings.h"
 #include "ui/painter.h"
 #include "ui/widgets/buttons.h"
@@ -132,6 +133,20 @@ void BuildCategories(SectionBuilder &builder) {
 		.targetSection = AyuOther::Id(),
 		.icon = { &st::menuIconFave },
 	});
+	if (Plugins::HasPluginManager()) {
+		const auto controller = builder.controller();
+		builder.addButton({
+			.id = u"fuckgram/plugins"_q,
+			.title = tr::fg_plugins(),
+			.icon = { &st::menuIconBotCommands },
+			.onClick = [=] {
+				if (controller) {
+					Plugins::OpenPluginManager(controller);
+				}
+			},
+			.keywords = { u"plugins"_q, u"lua"_q, u"flua"_q },
+		});
+	}
 }
 
 void BuildUpdates(SectionBuilder &builder) {

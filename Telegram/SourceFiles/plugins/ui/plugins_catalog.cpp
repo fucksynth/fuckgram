@@ -836,7 +836,9 @@ void PluginsCatalogSection::setupContent() {
 void PluginsCatalogSection::rebuildSources() {
 	auto names = QStringList();
 	for (const auto &source : _catalog->sources()) {
-		names.push_back(source.username);
+		if (!source.hidden) {
+			names.push_back(source.username);
+		}
 	}
 	if (names == _shown) {
 		for (const auto row : _rows) {
@@ -852,6 +854,9 @@ void PluginsCatalogSection::rebuildSources() {
 	const auto catalog = _catalog;
 	auto custom = 0;
 	for (const auto &source : _catalog->sources()) {
+		if (source.hidden) {
+			continue;
+		}
 		const auto list = source.verified ? _verified : _custom;
 		const auto username = source.username;
 		const auto row = list->add(object_ptr<SourceRow>(

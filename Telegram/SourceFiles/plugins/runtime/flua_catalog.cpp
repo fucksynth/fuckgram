@@ -215,6 +215,9 @@ Catalog::Catalog(not_null<Main::Session*> session)
 		.title = repository.mid(repository.indexOf(u'/') + 1)
 			+ u" \u00B7 GitHub"_q,
 		.repository = repository,
+		// Only its signed list is needed: the plugins are the same as in
+		// the channel, so the catalog does not show it twice.
+		.hidden = true,
 	});
 	loadCustom();
 
