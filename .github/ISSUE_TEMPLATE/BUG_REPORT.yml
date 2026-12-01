@@ -5,9 +5,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting issues of fuckgram!
+        Thanks for taking the time to report a problem in fuckgram.
 
-        To make it easier for us to help you please enter detailed information below.
+        The more detail you give below, the faster we can find and fix it.
   - type: textarea
     attributes:
       label: Steps to reproduce
@@ -20,28 +20,27 @@ body:
   - type: textarea
     attributes:
       label: Expected behaviour
-      placeholder: Tell us what should happen
+      placeholder: What should have happened
     validations:
       required: true
   - type: textarea
     attributes:
       label: Actual behaviour
-      placeholder: Tell us what happens instead
+      placeholder: What happened instead
     validations:
       required: true
   - type: input
     attributes:
       label: Operating system
       description: >
-        Your operating system name, version and desktop environment.
-        **Don't use kernel version (uname), it's useless.**
+        Name and version, for example Windows 11 24H2.
     validations:
       required: true
   - type: input
     attributes:
       label: Version of fuckgram
       description: >
-        **Don't use 'latest'**, specify actual version.
+        The exact version, not "latest".
     validations:
       required: true
   - type: dropdown
@@ -49,6 +48,7 @@ body:
       label: Installation source
       multiple: false
       options:
+        - GitHub release
         - GitHub Actions build (artifact)
         - Built from source
         - Other source
@@ -58,8 +58,7 @@ body:
     attributes:
       label: Crash ID
       description: >
-        If you're reporting a crash, please enter the crash ID from the crash reporter
-        opening on the next launch after crash.
+        For a crash: the crash ID from the crash reporter that opens on the next launch.
   - type: textarea
     attributes:
       label: Logs

@@ -1,8 +1,10 @@
 ## Build instructions for Linux using Docker
 
+We don't publish Linux builds of fuckgram yet. These are the Telegram Desktop steps, pointed at this repository.
+
 ### Prepare folder
 
-Choose a folder for the future build, for example **/home/user/TBuild**. It will be named ***BuildPath*** in the rest of this document. All commands will be launched from Terminal.
+Pick a folder for the build, for example **/home/user/TBuild**. Below we call it ***BuildPath***. All commands are run in a terminal.
 
 ### Clone source code and prepare libraries
 

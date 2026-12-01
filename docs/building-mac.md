@@ -1,10 +1,12 @@
 ## Build instructions for macOS
 
+We don't publish macOS builds of fuckgram yet. These are the Telegram Desktop steps, pointed at this repository.
+
 ### Prepare folder
 
-Choose a folder for the future build, for example **/Users/user/TBuild**. It will be named ***BuildPath*** in the rest of this document. All commands will be launched from Terminal.
+Pick a folder for the build, for example **/Users/user/TBuild**. Below we call it ***BuildPath***. All commands are run in Terminal.
 
-**Note about disk space:** The full build process will require approximately **55 GB** of free space. This includes:
+**Disk space:** a full build needs about **55 GB** free:
 - **~35 GB** for libraries (when building for both x64 and arm64 architectures)
 - **~20 GB** for the compiled Telegram app (in the `out` folder)
 
