@@ -37,6 +37,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/ui_utility.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
+#include "plugins/plugins_hooks.h"
 
 #include "styles/style_layers.h"
 
@@ -501,6 +502,11 @@ void DownloadManager::addLoaded(
 	_loadedAdded.fire(&data.downloaded.back());
 
 	writePostponed(&item->history()->session());
+
+	// PLUGIN-HOOK: download_done
+	if (Plugins::Has(Plugins::Signal::DownloadDone)) {
+		Plugins::NotifyDownload(item, object.document, path, size);
+	}
 
 	const auto i = ranges::find(data.downloading, item, ByItem);
 	if (i != end(data.downloading)) {

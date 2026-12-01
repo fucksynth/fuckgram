@@ -8,6 +8,7 @@ https://github.com/fucksynth/fuckgram/blob/main/LICENSE
 
 #include "base/basic_types.h"
 #include "data/data_msg_id.h"
+#include "data/data_types.h"
 #include "settings/settings_type.h"
 #include "ui/text/text_entity.h"
 
@@ -16,11 +17,20 @@ https://github.com/fucksynth/fuckgram/blob/main/LICENSE
 class History;
 class HistoryItem;
 class PeerData;
+class UserData;
+class ChannelData;
+class DocumentData;
 class QWidget;
+struct HistoryMessageMarkupButton;
 
 namespace Main {
+class Account;
 class Session;
 } // namespace Main
+
+namespace InlineBots {
+class Result;
+} // namespace InlineBots
 
 namespace Window {
 class SessionController;
@@ -78,10 +88,109 @@ enum class Verdict {
 	Modify,
 };
 
+// Events with a generic payload. Each has its own bit, see Has(Signal);
+// the runtime turns EventData into a Lua table. The order matches the
+// table of names in plugins/runtime/flua_signals.h.
+enum class Signal : uint32 {
+	MessageEdit,          // a message was edited (by anyone)
+	MessageDelete,        // messages were deleted on the server
+	MediaSend,            // filter: a sticker, gif, photo or dice is sent
+	InlineSend,           // filter: an inline bot result is sent
+	MessageForward,       // filter: messages are forwarded
+	ReactionNew,          // someone reacted to your message
+	MessageRead,          // your messages were read
+	Typing,               // someone types (records, uploads...)
+	CallIncoming,         // filter: an incoming call rings
+	CallState,            // the state of a call changed
+	MessageDeleteRequest, // filter: the user deletes messages
+	MessageEditSend,      // filter: an edit is sent, may change its text
+	MessageSent,          // an outgoing message got its real id
+	MessageFailed,        // an outgoing message could not be sent
+	BotButton,            // filter: an inline / reply button is pressed
+	ComposeChange,        // the text being typed changed (debounced)
+	ComposePaste,         // filter: something is pasted into the field
+	InlineQuery,          // filter: an inline bot query, may replace it
+	LinkPreview,          // filter: a link preview is requested
+	PollVote,             // filter: a vote in a poll
+	Record,               // a voice / round message recording
+	AccountSwitch,        // another account became active
+	AccountLogin,         // an account session was created
+	AccountLogout,        // an account logged out
+	Connection,           // the connection state of the active account
+	StoryView,            // filter: a story is marked as viewed
+	ChatRead,             // filter: messages of a chat are marked as read
+	DialogArchive,        // filter: a chat is archived / unarchived
+	DialogMute,           // filter: notifications of a chat change
+	DialogPin,            // filter: a chat is pinned / unpinned
+	PlayerTrack,          // the player switched to another track
+	Theme,                // the palette changed (debounced)
+	Window,               // the main window is minimized, restored...
+	DownloadDone,         // a file finished downloading
+	AuthNew,              // a new login to your account
+	UserStatus,           // online status of a user changed
+	Contact,              // a user was added to / removed from contacts
+	Block,                // a user or chat was blocked / unblocked
+	ChatMember,           // you joined / left a channel or supergroup
+	Upload,               // progress of a file upload
+
+	Count,
+};
+
+struct EventData;
+
+// A field of EventData: one of the values, by `type`.
+struct EventField {
+	enum class Type : uchar {
+		Bool,
+		Int,
+		String,
+		Bytes,
+		Peer,    // written as a Bot API chat id
+		Message, // the message table, as in message.new
+		Ints,
+		Strings,
+		Records, // a list of tables
+	};
+	const char *key = "";
+	Type type = Type::Int;
+	int64 number = 0; // Bool, Int
+	PeerId peer = 0;
+	HistoryItem *item = nullptr;
+	QString string;
+	QByteArray bytes;
+	std::vector<int64> numbers;
+	std::vector<QString> strings;
+	std::vector<EventData> records;
+};
+
+// Keys must be string literals: they are kept as pointers.
+struct EventData {
+	std::vector<EventField> fields;
+
+	EventData &flag(const char *key, bool value);
+	EventData &number(const char *key, int64 value);
+	EventData &text(const char *key, const QString &value); // replaces
+	EventData &bytes(const char *key, const QByteArray &value);
+	EventData &peer(const char *key, PeerId value);
+	EventData &message(const char *key, not_null<HistoryItem*> item);
+	EventData &numbers(const char *key, std::vector<int64> values);
+	EventData &texts(const char *key, std::vector<QString> values);
+	EventData &records(const char *key, std::vector<EventData> values);
+
+	[[nodiscard]] const EventField *find(const char *key) const;
+};
+
+struct EventResult {
+	Verdict verdict = Verdict::Default;
+	QString text; // Modify: the string a plugin returned
+};
+
 struct SendTextRequest {
 	not_null<History*> history;
 	TextWithTags text;
 	MsgId replyTo = 0;
+	TimeId scheduled = 0;
+	bool silent = false;
 };
 
 struct SendTextResult {
@@ -187,7 +296,8 @@ public:
 	virtual bool sendMedia(const SendMediaRequest &) {
 		return false;
 	}
-	virtual void newMessage(not_null<HistoryItem*>) {
+	// `service`: the constructor of the action of a service message.
+	virtual void newMessage(not_null<HistoryItem*>, mtpTypeId) {
 	}
 	// true means the plugin handled the link and the client must not.
 	// local == true for tg:// links.
@@ -196,7 +306,8 @@ public:
 	}
 	virtual void appState(AppState) {
 	}
-	virtual void screen(Screen, PeerData*) {
+	// `topic`: the root of the open forum topic, 0 for none.
+	virtual void screen(Screen, PeerData*, MsgId) {
 	}
 	virtual void peerMenu(
 			PeerMenuPlace,
@@ -262,6 +373,13 @@ public:
 			const mtpBuffer &) {
 		return {};
 	}
+	// Generic events, see Signal.
+	virtual void notify(Signal, const EventData &) {
+	}
+	// Cancel / Modify for the filter signals, Default keeps it as is.
+	virtual EventResult filter(Signal, const EventData &) {
+		return {};
+	}
 	// The runtime's own UI: list of plugins, install, settings.
 	virtual bool hasPluginManager() {
 		return false;
@@ -273,6 +391,7 @@ public:
 // The runtime attaches itself and says which hooks it needs.
 void SetSink(Sink *sink); // nullptr detaches and disables every hook
 void SetEnabled(Hook hook, bool enabled);
+void SetEnabled(Signal signal, bool enabled);
 
 // While alive, the send hooks are skipped. The runtime wraps its own
 // sends with it, so a plugin never receives its own messages back.
@@ -288,20 +407,25 @@ public:
 
 namespace details {
 extern uint64 EnabledMask;
+extern uint64 SignalMask;
 } // namespace details
 
 [[nodiscard]] inline bool Has(Hook hook) {
 	return (details::EnabledMask & (uint64(1) << uint32(hook))) != 0;
 }
 
+[[nodiscard]] inline bool Has(Signal signal) {
+	return (details::SignalMask & (uint64(1) << uint32(signal))) != 0;
+}
+
 // Safe to call unconditionally: they return the default answer when no
 // runtime is attached or the hook is disabled.
 [[nodiscard]] SendTextResult FilterSendText(SendTextRequest &&request);
 [[nodiscard]] bool SendMedia(SendMediaRequest &&request);
-void NewMessage(not_null<HistoryItem*> item);
+void NewMessage(not_null<HistoryItem*> item, mtpTypeId service = 0);
 [[nodiscard]] bool OpenUrl(const QString &url, bool local);
 void NotifyAppState(AppState state);
-void NotifyScreen(Screen screen, PeerData *peer);
+void NotifyScreen(Screen screen, PeerData *peer, MsgId topic = 0);
 
 // Adds the plugin items: a "Plugins" submenu in the chat menu, plain
 // items in the profile menu.
@@ -355,10 +479,12 @@ void FillSettingsSection(
 
 // Message input fields register themselves; the runtime reads and
 // replaces the text of the current one (focused, else visible).
+// `changes` fires on every edit of the text: compose.change listens to it.
 void RegisterComposeField(
 	not_null<QWidget*> widget,
 	Fn<TextWithTags()> get,
-	Fn<void(const TextWithTags&)> set);
+	Fn<void(const TextWithTags&)> set,
+	rpl::producer<> changes);
 [[nodiscard]] std::optional<TextWithTags> ComposeText();
 bool SetComposeText(const TextWithTags &text);
 
@@ -384,5 +510,127 @@ bool SetComposeText(const TextWithTags &text);
 // its own manager UI.
 [[nodiscard]] bool HasPluginManager();
 void OpenPluginManager(Window::SessionController *controller);
+
+// Generic events. Both skip the call when nobody listens; Filter() also
+// skips it inside a BypassScope, so a plugin's own actions come through.
+void Notify(Signal signal, EventData &&data);
+[[nodiscard]] EventResult Filter(Signal signal, EventData &&data);
+
+// The places in the client, each a thin wrapper over Notify / Filter.
+// "bool Filter*" functions return true when a plugin cancelled.
+void NotifyMessageEdit(not_null<HistoryItem*> item, const QString &oldText);
+// `channel`: the channel of the ids, 0 for private chats and groups.
+void NotifyMessagesDeleted(
+	not_null<Main::Session*> session,
+	PeerId channel,
+	const QVector<MTPint> &ids);
+// `dice`: the emoji of a dice; otherwise one of document / photo.
+[[nodiscard]] bool FilterMediaSend(
+	not_null<History*> history,
+	DocumentData *document,
+	bool photo,
+	const QString &dice);
+[[nodiscard]] bool FilterInlineSend(
+	not_null<History*> history,
+	not_null<UserData*> bot,
+	not_null<InlineBots::Result*> result);
+[[nodiscard]] bool FilterForward(
+	not_null<History*> to,
+	const HistoryItemsList &items,
+	bool dropAuthor,
+	bool dropCaptions);
+
+// Reactors of a message before an update, to tell the new ones after it.
+using ReactorsSnapshot = std::vector<std::pair<PeerId, QString>>;
+[[nodiscard]] std::optional<ReactorsSnapshot> SnapshotReactors(
+	not_null<HistoryItem*> item);
+void NotifyReactions(
+	not_null<HistoryItem*> item,
+	const ReactorsSnapshot &was);
+
+void NotifyOutboxRead(not_null<History*> history, MsgId till);
+void NotifyTyping(
+	not_null<History*> history,
+	MsgId topic,
+	not_null<PeerData*> from,
+	const MTPSendMessageAction &action);
+[[nodiscard]] bool FilterCallIncoming(not_null<UserData*> user, bool video);
+void NotifyCallState(
+	not_null<UserData*> user,
+	const char *state,
+	bool incoming,
+	bool video,
+	crl::time duration);
+[[nodiscard]] bool FilterDeleteRequest(
+	const MessageIdsList &ids,
+	bool revoke);
+// Modify: the text to send instead.
+[[nodiscard]] EventResult FilterEditSend(
+	not_null<HistoryItem*> item,
+	const QString &text);
+void NotifyMessageSent(not_null<HistoryItem*> item, MsgId localId);
+void NotifyMessageFailed(not_null<HistoryItem*> item);
+[[nodiscard]] bool FilterBotButton(
+	not_null<HistoryItem*> item,
+	const HistoryMessageMarkupButton &button);
+// Modify: the text to insert instead.
+[[nodiscard]] EventResult FilterComposePaste(
+	const QString &text,
+	bool hasImage,
+	const QStringList &urls);
+// Modify: the query to send instead.
+[[nodiscard]] EventResult FilterInlineQuery(
+	not_null<UserData*> bot,
+	not_null<PeerData*> peer,
+	const QString &query,
+	const QString &offset);
+[[nodiscard]] bool FilterLinkPreview(const QString &url);
+[[nodiscard]] bool FilterPollVote(
+	not_null<HistoryItem*> item,
+	const std::vector<QByteArray> &options);
+// `phase`: "start", "pause", "cancel" or "send".
+void NotifyRecord(const char *phase, bool round, crl::time duration);
+void NotifyAccount(Signal signal, not_null<Main::Account*> account);
+void NotifyConnection(not_null<Main::Account*> account, int32 state);
+[[nodiscard]] bool FilterStoryView(PeerId peer, StoryId story);
+[[nodiscard]] bool FilterChatRead(not_null<History*> history, MsgId till);
+[[nodiscard]] bool FilterArchive(not_null<History*> history, bool archived);
+// `period`: seconds for a mute, 0 with `forever` or for an unmute.
+[[nodiscard]] bool FilterMute(
+	not_null<PeerData*> peer,
+	MsgId topic,
+	bool mute,
+	bool forever,
+	int period);
+[[nodiscard]] bool FilterPin(
+	not_null<PeerData*> peer,
+	MsgId topic,
+	bool pinned,
+	FilterId filter);
+void NotifyPlayerTrack(
+	not_null<DocumentData*> document,
+	FullMsgId context,
+	bool voice);
+// `state`: "minimized", "maximized", "normal", "fullscreen", "tray",
+// "shown". Repeats of the same state are dropped.
+void NotifyWindow(const char *state);
+void NotifyDownload(
+	not_null<HistoryItem*> item,
+	DocumentData *document,
+	const QString &path,
+	int64 size);
+void NotifyNewAuthorization(const MTPDupdateNewAuthorization &data);
+// Changes of known values only, not the first load. Delivered on the
+// next event loop turn.
+void NotifyContact(not_null<UserData*> user, bool contact);
+void NotifyBlock(not_null<PeerData*> peer, bool blocked);
+void NotifyChatMember(not_null<ChannelData*> channel, bool joined);
+// `phase`: "progress" (at most twice a second per file), "done", "fail".
+void NotifyUpload(
+	const char *phase,
+	FullMsgId itemId,
+	int64 sent,
+	int64 total,
+	const QString &name);
 
 } // namespace Plugins

@@ -32,6 +32,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "webrtc/webrtc_environment.h"
 #include "webrtc/webrtc_video_track.h"
 #include "window/window_controller.h"
+#include "plugins/plugins_hooks.h"
 
 #include <tgcalls/Instance.h>
 #include <tgcalls/VideoCaptureInterface.h>
@@ -1399,6 +1400,44 @@ void Call::setState(State state) {
 	}
 	if (was != state) {
 		_state = state;
+
+		// PLUGIN-HOOK: call_state
+		// Before the switch below: callFinished() may destroy this call.
+		if (Plugins::Has(Plugins::Signal::CallState)) {
+			const auto name = [&] {
+				switch (state) {
+				case State::Starting: return "starting";
+				case State::WaitingInit: return "waiting_init";
+				case State::WaitingInitAck: return "waiting_init_ack";
+				case State::Established: return "established";
+				case State::FailedHangingUp: return "failed_hanging_up";
+				case State::Failed: return "failed";
+				case State::HangingUp: return "hanging_up";
+				case State::MigrationHangingUp: return "migration";
+				case State::Ended: return "ended";
+				case State::EndedByOtherDevice: return "ended_elsewhere";
+				case State::ExchangingKeys: return "exchanging_keys";
+				case State::Waiting: return "waiting";
+				case State::Requesting: return "requesting";
+				case State::WaitingIncoming: return "incoming";
+				case State::Ringing: return "ringing";
+				case State::Busy: return "busy";
+				case State::WaitingUserConfirmation: return "confirmation";
+				}
+				return "unknown";
+			}();
+			const auto video = _videoIncoming
+				&& _videoOutgoing
+				&& ((_videoIncoming->state() != Webrtc::VideoState::Inactive)
+					|| (_videoOutgoing->state()
+						!= Webrtc::VideoState::Inactive));
+			Plugins::NotifyCallState(
+				_user,
+				name,
+				(_type == Type::Incoming),
+				video,
+				getDurationMs());
+		}
 
 		if (true
 			&& state != State::Starting

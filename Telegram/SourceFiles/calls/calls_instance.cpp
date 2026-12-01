@@ -711,7 +711,19 @@ void Instance::handleCallUpdate(
 		}
 
 		const auto &config = session->serverConfig();
-		if (inCall() || inGroupCall() || !user || user->isSelf()) {
+		const auto busy = inCall()
+			|| inGroupCall()
+			|| !user
+			|| user->isSelf();
+		const auto tooOld = !busy
+			&& (phoneCall.vdate().v + (config.callRingTimeoutMs / 1000)
+				< base::unixtime::now());
+		// PLUGIN-HOOK: call_incoming
+		const auto declined = !busy
+			&& !tooOld
+			&& Plugins::Has(Plugins::Signal::CallIncoming)
+			&& Plugins::FilterCallIncoming(user, phoneCall.is_video());
+		if (busy || declined) {
 			const auto flags = phoneCall.is_video()
 				? MTPphone_DiscardCall::Flag::f_video
 				: MTPphone_DiscardCall::Flag(0);
@@ -722,8 +734,7 @@ void Instance::handleCallUpdate(
 				MTP_phoneCallDiscardReasonBusy(),
 				MTP_long(0)
 			)).send();
-		} else if (phoneCall.vdate().v + (config.callRingTimeoutMs / 1000)
-			< base::unixtime::now()) {
+		} else if (tooOld) {
 			LOG(("Ignoring too old call."));
 		} else {
 			createCall(user, Call::Type::Incoming, { phoneCall.is_video() });

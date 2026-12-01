@@ -1852,10 +1852,13 @@ SessionController::SessionController(
 	activeChatChanges(
 	) | rpl::on_next([=](Dialogs::Key key) {
 		const auto peer = key.peer();
+		const auto topic = key.topic();
+		const auto rootId = topic ? topic->rootId() : MsgId();
 		crl::on_main(this, [=] {
 			Plugins::NotifyScreen(
 				peer ? Plugins::Screen::Chat : Plugins::Screen::ChatList,
-				peer);
+				peer,
+				rootId);
 		});
 	}, lifetime());
 

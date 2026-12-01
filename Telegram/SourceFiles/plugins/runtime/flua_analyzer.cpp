@@ -7,6 +7,7 @@ https://github.com/fucksynth/fuckgram/blob/main/LICENSE
 #include "plugins/runtime/flua_analyzer.h"
 
 #include "plugins/runtime/flua_package.h"
+#include "plugins/runtime/flua_signals.h"
 
 #include <deque>
 #include <set>
@@ -144,6 +145,8 @@ const ApiEntry kApi[] = {
 	{ "tg.player.previous", ApiType::Function, kPermPlayer },
 	{ "tg.player.stop", ApiType::Function, kPermPlayer },
 	{ "tg.player.seek", ApiType::Function, kPermPlayer },
+	{ "tg.player.cover", ApiType::Function, kPermPlayer },
+	{ "tg.ui.cursor", ApiType::Function, kPermUi },
 };
 
 struct EventEntry {
@@ -394,6 +397,12 @@ void Analyzer::call(
 		}
 		auto known = false;
 		for (const auto &event : kEvents) {
+			if (name.text == event.name) {
+				use(event.permission);
+				known = true;
+			}
+		}
+		for (const auto &event : kSignals) {
 			if (name.text == event.name) {
 				use(event.permission);
 				known = true;

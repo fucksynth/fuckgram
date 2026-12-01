@@ -46,3 +46,50 @@ incoming_response                # MTP::Instance::Private::processCallback: repl
 incoming_updates                 # MTP::Instance::Private::processUpdate: drop / replace a container
 send_menu
 settings_section
+message_edit                     # Data::Session::updateEditedMessage: message.edit
+message_delete_channel           # Data::Session::processMessagesDeleted: message.delete
+message_delete_other             # Data::Session::processNonChannelMessagesDeleted: message.delete
+chat_member                      # Data::Session::processChat: chat.member (join / leave)
+media_send_document              # Api::SendExistingDocument: media.send
+media_send_photo                 # Api::SendExistingPhoto: media.send
+media_send_dice                  # Api::SendDice: media.send
+inline_send                      # ApiWrap::sendInlineResult: inline.send
+message_forward                  # ApiWrap::forwardMessages: message.forward
+dialog_archive                   # ApiWrap::toggleHistoryArchived: dialog.archive
+reaction_new                     # HistoryItem::updateReactions: reaction.new
+message_sent                     # HistoryItem::setRealId: message.sent
+message_failed                   # HistoryItem::sendFailed: message.failed
+message_read                     # History::outboxRead: message.read
+typing                           # Api::Updates::handleSendActionUpdate: typing
+auth_new                         # Api::Updates::feedUpdate updateNewAuthorization: auth.new
+call_incoming                    # Calls::Instance::handleCallUpdate: call.incoming
+call_state                       # Calls::Call::setState: call.state
+chat_read                        # Data::Histories::sendReadRequest: chat.read
+message_delete_request           # Data::Histories::deleteMessages: message.delete.request
+message_edit_send                # Api::EditTextMessage: message.edit.send
+bot_button                       # Api::ActivateBotButton: bot.button
+compose_paste                    # WrappedMessageFieldMimeHook: compose.paste
+inline_query                     # InlineBots::Layout::Widget::onInlineRequest: inline.query
+link_preview                     # HistoryView::Controls::WebpageResolver::request: link.preview
+poll_vote                        # Api::Polls::sendVotes: poll.vote
+record_start                     # VoiceRecordBar::startRecording: record
+record_stop                      # VoiceRecordBar::stopRecording: record
+account_switch                   # Main::Domain::activate: account.switch
+account_login                    # Main::Account::createSession: account.login
+account_logout                   # Main::Account::loggedOut: account.logout
+connection                       # Main::Account::startMtp state handler: connection
+story_view                       # Data::Stories::markAsRead: story.view
+dialog_mute_thread               # Data::NotifySettings::update(thread): dialog.mute
+dialog_mute_peer                 # Data::NotifySettings::update(peer): dialog.mute
+dialog_pin                       # TogglePinnedThread (main list): dialog.pin
+dialog_pin_folder                # TogglePinnedThread (a folder): dialog.pin
+player_track                     # Media::Player::Instance::setCurrent: player.track
+download_done                    # Data::DownloadManager::addLoaded: download.done
+window_state                     # Window::MainWindow::handleStateChanged: window
+window_tray                      # Window::MainWindow::minimizeToTray: window
+window_shown                     # Window::MainWindow::showFromTray: window
+contact                          # UserData::setIsContact: contact
+block                            # PeerData::setIsBlocked: block
+upload_progress                  # Storage::Uploader::partLoaded: upload
+upload_done                      # Storage::Uploader::finishFront: upload
+upload_fail                      # Storage::Uploader::notifyFailed: upload

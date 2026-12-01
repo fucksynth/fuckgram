@@ -51,6 +51,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/utils/telegram_helpers.h"
+#include "plugins/plugins_hooks.h"
 
 
 namespace Api {
@@ -327,6 +328,11 @@ void ActivateBotButton(ClickHandlerContext context, BotButtonLookup lookup) {
 	}
 	const auto button = lookup();
 	if (!button) {
+		return;
+	}
+	// PLUGIN-HOOK: bot_button
+	if (Plugins::Has(Plugins::Signal::BotButton)
+		&& Plugins::FilterBotButton(item, *button)) {
 		return;
 	}
 

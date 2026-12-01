@@ -40,6 +40,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/utils/telegram_helpers.h"
+#include "plugins/plugins_hooks.h"
 
 
 namespace Api {
@@ -700,6 +701,15 @@ void SendExistingDocument(
 		MessageToSend &&message,
 		not_null<DocumentData*> document,
 		std::optional<MsgId> localMessageId) {
+	// PLUGIN-HOOK: media_send_document
+	if (Plugins::Has(Plugins::Signal::MediaSend)
+		&& Plugins::FilterMediaSend(
+			message.action.history,
+			document,
+			false,
+			QString())) {
+		return;
+	}
 	if (!document->sticker()
 		&& !document->isVideoMessage()
 		&& !document->isVoiceMessage()) {
@@ -813,6 +823,15 @@ void SendExistingPhoto(
 		MessageToSend &&message,
 		not_null<PhotoData*> photo,
 		std::optional<MsgId> localMessageId) {
+	// PLUGIN-HOOK: media_send_photo
+	if (Plugins::Has(Plugins::Signal::MediaSend)
+		&& Plugins::FilterMediaSend(
+			message.action.history,
+			nullptr,
+			true,
+			QString())) {
+		return;
+	}
 	const auto clearReplyTo = prependPseudoReply(message);
 	if (clearReplyTo) {
 		message.action.replyTo.messageId = FullMsgId(
@@ -858,6 +877,15 @@ bool SendDice(MessageToSend &message) {
 	const auto emoji = full.toString();
 	if (!ranges::contains(list, emoji)) {
 		return false;
+	}
+	// PLUGIN-HOOK: media_send_dice
+	if (Plugins::Has(Plugins::Signal::MediaSend)
+		&& Plugins::FilterMediaSend(
+			message.action.history,
+			nullptr,
+			false,
+			emoji)) {
+		return true; // Handled: neither a dice nor a text is sent.
 	}
 	const auto history = message.action.history;
 	const auto peer = history->peer;

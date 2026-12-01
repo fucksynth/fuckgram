@@ -65,6 +65,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/ui/ayu_logo.h"
+#include "plugins/plugins_hooks.h"
 
 
 namespace Window {
@@ -617,6 +618,16 @@ void MainWindow::handleStateChanged(Qt::WindowState state) {
 		_ownPosition.maximized = (state == Qt::WindowMaximized) ? 1 : 0;
 	}
 	stateChangedHook(state);
+	// PLUGIN-HOOK: window_state
+	if (Plugins::Has(Plugins::Signal::Window) && !isHidden()) {
+		Plugins::NotifyWindow((state == Qt::WindowMinimized)
+			? "minimized"
+			: (state == Qt::WindowMaximized)
+			? "maximized"
+			: (state == Qt::WindowFullScreen)
+			? "fullscreen"
+			: "normal");
+	}
 	updateControlsGeometry();
 	if (state == Qt::WindowMinimized) {
 		controller().updateIsActiveBlur();
@@ -670,6 +681,10 @@ void MainWindow::showFromTray() {
 	activate();
 	unreadCounterChangedHook();
 	Core::App().tray().updateIconCounters();
+	// PLUGIN-HOOK: window_shown
+	if (Plugins::Has(Plugins::Signal::Window)) {
+		Plugins::NotifyWindow("shown");
+	}
 }
 
 void MainWindow::quitFromTray() {
@@ -1238,6 +1253,10 @@ bool MainWindow::minimizeToTray() {
 	closeWithoutDestroy();
 	controller().updateIsActiveBlur();
 	updateGlobalMenu();
+	// PLUGIN-HOOK: window_tray
+	if (Plugins::Has(Plugins::Signal::Window)) {
+		Plugins::NotifyWindow("tray");
+	}
 	return true;
 }
 

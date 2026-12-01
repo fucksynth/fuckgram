@@ -57,6 +57,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/ui/ayu_userpic.h"
+#include "plugins/plugins_hooks.h"
 
 
 namespace {
@@ -2136,6 +2137,11 @@ void PeerData::setIsBlocked(bool is) {
 		? BlockStatus::Blocked
 		: BlockStatus::NotBlocked;
 	if (_blockStatus != status) {
+		// PLUGIN-HOOK: block
+		if (_blockStatus != BlockStatus::Unknown
+			&& Plugins::Has(Plugins::Signal::Block)) {
+			Plugins::NotifyBlock(this, is);
+		}
 		_blockStatus = status;
 		if (const auto user = asUser()) {
 			const auto flags = user->flags();

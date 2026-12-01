@@ -18,6 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/cached_round_corners.h"
 #include "ui/ui_utility.h"
 #include "window/window_session_controller.h"
+#include "plugins/plugins_hooks.h"
 
 #include "styles/style_chat_helpers.h"
 
@@ -464,13 +465,28 @@ void Widget::onInlineRequest() {
 			return;
 		}
 	}
+	// PLUGIN-HOOK: inline_query
+	// A replaced query is only sent: the results are kept for the typed one.
+	auto query = _inlineQuery;
+	if (Plugins::Has(Plugins::Signal::InlineQuery)) {
+		const auto hook = Plugins::FilterInlineQuery(
+			_inlineBot,
+			_inlineQueryPeer,
+			_inlineQuery,
+			nextOffset);
+		if (hook.verdict == Plugins::Verdict::Cancel) {
+			return;
+		} else if (hook.verdict == Plugins::Verdict::Modify) {
+			query = hook.text;
+		}
+	}
 	_requesting.fire(true);
 	_inlineRequestId = _api.request(MTPmessages_GetInlineBotResults(
 		MTP_flags(0),
 		_inlineBot->inputUser(),
 		_inlineQueryPeer->input(),
 		MTPInputGeoPoint(),
-		MTP_string(_inlineQuery),
+		MTP_string(query),
 		MTP_string(nextOffset)
 	)).done([=](const MTPmessages_BotResults &result) {
 		inlineResultsDone(result);

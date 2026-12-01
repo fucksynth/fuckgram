@@ -28,6 +28,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "tgw/tgw_storage.h"
 #include "ui/ui_utility.h"
 #include "window/window_controller.h"
+#include "plugins/plugins_hooks.h"
 
 namespace Main {
 namespace {
@@ -198,6 +199,11 @@ void Account::createSession(
 		local().readSelf(_session.get(), serialized, streamVersion);
 	}
 	_sessionValue = _session.get();
+
+	// PLUGIN-HOOK: account_login
+	if (Plugins::Has(Plugins::Signal::AccountLogin)) {
+		Plugins::NotifyAccount(Plugins::Signal::AccountLogin, this);
+	}
 
 	Ensures(_session != nullptr);
 }
@@ -475,6 +481,10 @@ void Account::startMtp(std::unique_ptr<MTP::Config> config) {
 		if (dc == _mtp->mainDcId()) {
 			Core::App().settings().proxy().connectionTypeChangesNotify();
 			Core::App().checkProxyRotation(this, state);
+			// PLUGIN-HOOK: connection
+			if (Plugins::Has(Plugins::Signal::Connection)) {
+				Plugins::NotifyConnection(this, state);
+			}
 		}
 	});
 	_mtp->setSessionResetHandler([=](MTP::ShiftedDcId shiftedDcId) {
@@ -553,6 +563,10 @@ void Account::forcedLogOut() {
 }
 
 void Account::loggedOut() {
+	// PLUGIN-HOOK: account_logout
+	if (Plugins::Has(Plugins::Signal::AccountLogout)) {
+		Plugins::NotifyAccount(Plugins::Signal::AccountLogout, this);
+	}
 	_loggingOut = false;
 	Media::Player::mixer()->stopAndClear();
 	destroySession(DestroyReason::LoggedOut);

@@ -31,6 +31,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/chat/attach/attach_prepare.h"
 #include "ui/image/image_location_factory.h"
 #include "ui/toast/toast.h"
+#include "plugins/plugins_hooks.h"
 
 #include <QtCore/QFileInfo>
 
@@ -641,6 +642,21 @@ void Uploader::failed(FullMsgId itemId) {
 
 void Uploader::notifyFailed(const Entry &entry) {
 	const auto type = entry.file->type;
+	// PLUGIN-HOOK: upload_fail
+	if (Plugins::Has(Plugins::Signal::Upload)
+		&& (type == SendMediaType::Photo
+			|| type == SendMediaType::File
+			|| type == SendMediaType::Audio
+			|| type == SendMediaType::Round)) {
+		Plugins::NotifyUpload(
+			"fail",
+			entry.itemId,
+			(type == SendMediaType::Photo) ? entry.sentSize : entry.docSentSize,
+			((type == SendMediaType::Photo)
+				? int64(entry.file->partssize)
+				: entry.docSize),
+			entry.file->filename);
+	}
 	if (type == SendMediaType::Photo) {
 		_photoFailed.fire_copy(entry.itemId);
 	} else if (type == SendMediaType::File
@@ -1083,6 +1099,21 @@ void Uploader::partLoaded(const MTPBool &result, mtpRequestId requestId) {
 			.size = entry.file->partssize,
 		});
 	}
+	// PLUGIN-HOOK: upload_progress
+	if (Plugins::Has(Plugins::Signal::Upload)) {
+		const auto photo = (entry.file->type == SendMediaType::Photo);
+		const auto document = (entry.file->type == SendMediaType::File)
+			|| (entry.file->type == SendMediaType::Audio)
+			|| (entry.file->type == SendMediaType::Round);
+		if (photo || document) {
+			Plugins::NotifyUpload(
+				"progress",
+				itemId,
+				photo ? entry.sentSize : entry.docSentSize,
+				photo ? int64(entry.file->partssize) : entry.docSize,
+				entry.file->filename);
+		}
+	}
 	if (request.nonPremiumDelayed) {
 		_nonPremiumDelays.fire_copy(itemId);
 	}
@@ -1134,6 +1165,25 @@ void Uploader::finishFront() {
 
 	auto entry = std::move(_queue.front());
 	_queue.erase(_queue.begin());
+
+	// PLUGIN-HOOK: upload_done
+	if (Plugins::Has(Plugins::Signal::Upload)
+		&& entry.file
+		&& (entry.file->type == SendMediaType::Photo
+			|| entry.file->type == SendMediaType::File
+			|| entry.file->type == SendMediaType::Audio
+			|| entry.file->type == SendMediaType::Round)) {
+		const auto photo = (entry.file->type == SendMediaType::Photo);
+		const auto total = photo
+			? int64(entry.file->partssize)
+			: entry.docSize;
+		Plugins::NotifyUpload(
+			"done",
+			entry.itemId,
+			total,
+			total,
+			entry.file->filename);
+	}
 
 	const auto options = entry.file
 		? entry.file->to.options

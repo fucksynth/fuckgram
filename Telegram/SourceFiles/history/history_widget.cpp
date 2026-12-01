@@ -542,7 +542,8 @@ HistoryWidget::HistoryWidget(
 	Plugins::RegisterComposeField(
 		_field.data(),
 		[=] { return _field->getTextWithTags(); },
-		[=](const TextWithTags &text) { _field->setTextWithTags(text); });
+		[=](const TextWithTags &text) { _field->setTextWithTags(text); },
+		_field->changes());
 	if (session().settings().shouldShowStashHint()) {
 		using StashHintManager = HistoryView::Controls::StashHintManager;
 		_stashHintManager = std::make_unique<StashHintManager>(

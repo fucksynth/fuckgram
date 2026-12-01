@@ -35,6 +35,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/utils/telegram_helpers.h"
+#include "plugins/plugins_hooks.h"
 
 
 namespace Api {
@@ -548,6 +549,28 @@ mtpRequestId EditTextMessage(
 		Fn<void(const QString &error, mtpRequestId requestId)> fail,
 		bool spoilered,
 		VideoCoverEdit videoCover) {
+	// PLUGIN-HOOK: message_edit_send
+	if (Plugins::Has(Plugins::Signal::MessageEditSend)) {
+		const auto hook = Plugins::FilterEditSend(item, caption.text);
+		if (hook.verdict == Plugins::Verdict::Cancel) {
+			if (fail) {
+				fail(u"CLIENT_PLUGIN_CANCELLED"_q, 0);
+			}
+			return 0;
+		} else if (hook.verdict == Plugins::Verdict::Modify) {
+			// The replacement is plain text; the filter is not asked again.
+			const auto bypass = Plugins::BypassScope();
+			return EditTextMessage(
+				item,
+				TextWithEntities{ hook.text },
+				std::move(webpage),
+				std::move(options),
+				std::move(done),
+				std::move(fail),
+				spoilered,
+				std::move(videoCover));
+		}
+	}
 	if (item->isWelcomeTemplate()) {
 		const auto history = item->history();
 		auto &welcome = history->session().welcomeMessages();

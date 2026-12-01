@@ -34,6 +34,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 // AyuGram includes
 #include "ayu/ayu_settings.h"
 #include "ayu/utils/telegram_helpers.h"
+#include "plugins/plugins_hooks.h"
 
 
 namespace {
@@ -304,6 +305,11 @@ void Polls::sendVotes(
 	const auto media = item ? item->media() : nullptr;
 	const auto poll = media ? media->poll() : nullptr;
 	if (!item) {
+		return;
+	}
+	// PLUGIN-HOOK: poll_vote
+	if (Plugins::Has(Plugins::Signal::PollVote)
+		&& Plugins::FilterPollVote(item, options)) {
 		return;
 	}
 	const auto peer = item->history()->peer;

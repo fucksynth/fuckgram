@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+#include "base/weak_ptr.h"
 #include "chat_helpers/message_field.h"
 #include "data/data_drafts.h"
 #include "mtproto/sender.h"
@@ -50,7 +51,7 @@ struct WebpageParsed {
 	}
 };
 
-class WebpageResolver final {
+class WebpageResolver final : public base::has_weak_ptr {
 public:
 	explicit WebpageResolver(not_null<Main::Session*> session);
 

@@ -118,10 +118,15 @@ public:
 	void forgetOwnRequest(mtpRequestId requestId);
 
 	SendTextResult sendText(const SendTextRequest &request) override;
-	void newMessage(not_null<HistoryItem*> item) override;
+	void newMessage(not_null<HistoryItem*> item, mtpTypeId service) override;
 	bool openUrl(const QString &url, bool local) override;
 	void appState(AppState state) override;
-	void screen(Plugins::Screen screen, PeerData *peer) override;
+	void screen(
+		Plugins::Screen screen,
+		PeerData *peer,
+		MsgId topic) override;
+	void notify(Signal signal, const EventData &data) override;
+	EventResult filter(Signal signal, const EventData &data) override;
 	void peerMenu(
 		PeerMenuPlace place,
 		not_null<PeerData*> peer,

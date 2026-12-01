@@ -90,6 +90,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 // AyuGram includes
 #include "ayu/ayu_settings.h"
 #include "ayu/ayu_state.h"
+#include "plugins/plugins_hooks.h"
 
 
 namespace {
@@ -2325,7 +2326,13 @@ void History::inboxRead(not_null<const HistoryItem*> wasRead) {
 }
 
 void History::outboxRead(MsgId upTo) {
+	const auto pluginWas = outboxReadTillId();
 	setOutboxReadTill(upTo);
+	// PLUGIN-HOOK: message_read
+	if (Plugins::Has(Plugins::Signal::MessageRead)
+		&& outboxReadTillId() > pluginWas) {
+		Plugins::NotifyOutboxRead(this, outboxReadTillId());
+	}
 	if (const auto last = chatListMessage()) {
 		if (last->out() && last->isRegular() && last->id <= upTo) {
 			session().changes().messageUpdated(

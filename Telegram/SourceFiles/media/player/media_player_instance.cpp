@@ -285,6 +285,15 @@ void Instance::setCurrent(const AudioMsgId &audioId) {
 		}
 		_trackChanged.fire_copy(data->type);
 		refreshPlaylist(data);
+		// PLUGIN-HOOK: player_track
+		if (Plugins::Has(Plugins::Signal::PlayerTrack)) {
+			if (const auto document = audioId.audio()) {
+				Plugins::NotifyPlayerTrack(
+					document,
+					audioId.contextId(),
+					(data->type == AudioMsgId::Type::Voice));
+			}
+		}
 	}
 }
 

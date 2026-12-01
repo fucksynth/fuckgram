@@ -41,6 +41,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ayu/ayu_worker.h"
 #include "ayu/data/messages_storage.h"
 #include "ayu/utils/telegram_helpers.h"
+#include "plugins/plugins_hooks.h"
 
 
 namespace Data {
@@ -777,6 +778,16 @@ void Histories::sendReadRequests() {
 void Histories::sendReadRequest(not_null<History*> history, State &state) {
 	Expects(state.willReadTill > state.sentReadTill);
 
+	// PLUGIN-HOOK: chat_read
+	// Decided before any bookkeeping: a cancel only forgets this read,
+	// like the ghost mode does, and a later read starts clean.
+	if (Plugins::Has(Plugins::Signal::ChatRead)
+		&& Plugins::FilterChatRead(history, state.willReadTill)) {
+		state.willReadTill = 0;
+		state.willReadWhen = 0;
+		return;
+	}
+
 	const auto tillId = state.sentReadTill = base::take(state.willReadTill);
 	state.willReadWhen = 0;
 	state.sentReadDone = false;
@@ -1002,6 +1013,11 @@ void Histories::deleteMessagesByDates(
 }
 
 void Histories::deleteMessages(const MessageIdsList &ids, bool revoke) {
+	// PLUGIN-HOOK: message_delete_request
+	if (Plugins::Has(Plugins::Signal::MessageDeleteRequest)
+		&& Plugins::FilterDeleteRequest(ids, revoke)) {
+		return;
+	}
 	auto remove = std::vector<not_null<HistoryItem*>>();
 	remove.reserve(ids.size());
 	base::flat_map<not_null<History*>, QVector<MTPint>> idsByPeer;

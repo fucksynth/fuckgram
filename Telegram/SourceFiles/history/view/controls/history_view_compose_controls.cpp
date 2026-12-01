@@ -3304,7 +3304,8 @@ void ComposeControls::initField() {
 	Plugins::RegisterComposeField(
 		_field,
 		[=] { return _field->getTextWithTags(); },
-		[=](const TextWithTags &text) { _field->setTextWithTags(text); });
+		[=](const TextWithTags &text) { _field->setTextWithTags(text); },
+		_field->changes());
 	updateSubmitSettings();
 	_field->submits(
 	) | rpl::on_next([=](Qt::KeyboardModifiers modifiers) {

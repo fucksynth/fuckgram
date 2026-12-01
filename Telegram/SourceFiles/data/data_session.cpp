@@ -995,6 +995,8 @@ not_null<PeerData*> Session::processChat(const MTPChat &data) {
 		return peer(peerFromChannel(data.vid().v));
 	});
 	auto minimal = false;
+	// Joining / leaving, not the first load of a channel.
+	const auto pluginKnown = result->isLoaded();
 
 	using UpdateFlag = Data::PeerUpdate::Flag;
 	auto flags = UpdateFlag::None | UpdateFlag::None;
@@ -1416,6 +1418,14 @@ not_null<PeerData*> Session::processChat(const MTPChat &data) {
 		if (const auto channel = result->asChannel()
 			; channel && channel->isCommunity()) {
 			checkPinnedCommunityLoaded(channel);
+		}
+	}
+	// PLUGIN-HOOK: chat_member
+	if (pluginKnown
+		&& (flags & UpdateFlag::ChannelAmIn)
+		&& Plugins::Has(Plugins::Signal::ChatMember)) {
+		if (const auto channel = result->asChannel()) {
+			Plugins::NotifyChatMember(channel, channel->amIn());
 		}
 	}
 	if (flags) {
@@ -3117,6 +3127,12 @@ void Session::updateEditedMessage(const MTPMessage &data) {
 		return;
 	}
 
+	// Before the gotos below: they may not jump over an initialization.
+	const auto pluginOldText = (Plugins::Has(Plugins::Signal::MessageEdit)
+		&& data.type() == mtpc_message)
+		? std::make_optional(existing->originalText().text)
+		: std::optional<QString>();
+
 	// AyuGram saveMessagesHistory
 	const auto &settings = AyuSettings::getInstance();
 	HistoryMessageEdition edit;
@@ -3150,6 +3166,10 @@ proceed:
 	}, [&](const auto &data) {
 		existing->applyEdition(HistoryMessageEdition(_session, data));
 	});
+	// PLUGIN-HOOK: message_edit
+	if (pluginOldText) {
+		Plugins::NotifyMessageEdit(existing, *pluginOldText);
+	}
 }
 
 void Session::processMessages(
@@ -3429,6 +3449,10 @@ void Session::processMessagesDeleted(
 	if (!list && !affected) {
 		return;
 	}
+	// PLUGIN-HOOK: message_delete_channel
+	if (Plugins::Has(Plugins::Signal::MessageDelete)) {
+		Plugins::NotifyMessagesDeleted(_session, peerId, data);
+	}
 
 	auto toDestroy = std::vector<not_null<HistoryItem*>>();
 	auto historiesToCheck = base::flat_set<not_null<History*>>();
@@ -3462,6 +3486,10 @@ void Session::processMessagesDeleted(
 
 void Session::processNonChannelMessagesDeleted(const QVector<MTPint> &data) {
 	Tgw::ClearNonChannelStorage(_session, data);
+	// PLUGIN-HOOK: message_delete_other
+	if (Plugins::Has(Plugins::Signal::MessageDelete)) {
+		Plugins::NotifyMessagesDeleted(_session, PeerId(), data);
+	}
 	auto toDestroy = std::vector<not_null<HistoryItem*>>();
 	auto historiesToCheck = base::flat_set<not_null<History*>>();
 	for (const auto &messageId : data) {
@@ -3723,7 +3751,11 @@ HistoryItem *Session::addNewMessage(
 	if (type == NewMessageType::Unread) {
 		CheckForSwitchInlineButton(result);
 		// PLUGIN-HOOK: new_message
-		Plugins::NewMessage(result);
+		Plugins::NewMessage(
+			result,
+			((data.type() == mtpc_messageService)
+				? data.c_messageService().vaction().type()
+				: mtpTypeId(0)));
 	}
 	return result;
 }

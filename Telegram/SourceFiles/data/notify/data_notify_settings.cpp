@@ -26,6 +26,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "main/main_session.h"
 #include "window/notifications_manager.h"
+#include "plugins/plugins_hooks.h"
 
 namespace Data {
 namespace {
@@ -232,6 +233,17 @@ void NotifySettings::update(
 		std::optional<bool> silentPosts,
 		std::optional<NotifySound> sound,
 		std::optional<bool> storiesMuted) {
+	// PLUGIN-HOOK: dialog_mute_thread
+	if (muteForSeconds
+		&& Plugins::Has(Plugins::Signal::DialogMute)
+		&& Plugins::FilterMute(
+			thread->peer(),
+			thread->topicRootId(),
+			!muteForSeconds.unmute,
+			muteForSeconds.forever,
+			muteForSeconds.period)) {
+		return;
+	}
 	if (thread->notify().change(
 			muteForSeconds,
 			silentPosts,
@@ -263,6 +275,17 @@ void NotifySettings::update(
 		std::optional<bool> silentPosts,
 		std::optional<NotifySound> sound,
 		std::optional<bool> storiesMuted) {
+	// PLUGIN-HOOK: dialog_mute_peer
+	if (muteForSeconds
+		&& Plugins::Has(Plugins::Signal::DialogMute)
+		&& Plugins::FilterMute(
+			peer,
+			MsgId(),
+			!muteForSeconds.unmute,
+			muteForSeconds.forever,
+			muteForSeconds.period)) {
+		return;
+	}
 	if (peer->notify().change(
 			muteForSeconds,
 			silentPosts,

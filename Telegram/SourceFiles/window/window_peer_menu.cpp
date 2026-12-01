@@ -457,6 +457,27 @@ void TogglePinnedThread(
 	if (isPinned && PinnedLimitReached(controller, entry)) {
 		return;
 	}
+	// PLUGIN-HOOK: dialog_pin
+	if (Plugins::Has(Plugins::Signal::DialogPin)) {
+		const auto history = entry->asHistory();
+		const auto topic = entry->asTopic();
+		const auto sublist = entry->asSublist();
+		const auto peer = history
+			? history->peer.get()
+			: topic
+			? topic->peer().get()
+			: sublist
+			? sublist->sublistPeer().get()
+			: (PeerData*)nullptr;
+		if (peer
+			&& Plugins::FilterPin(
+				peer,
+				topic ? topic->rootId() : MsgId(),
+				isPinned,
+				FilterId())) {
+			return;
+		}
+	}
 
 	owner->setChatPinned(entry, FilterId(), isPinned);
 	if (const auto history = entry->asHistory()) {
@@ -4745,6 +4766,11 @@ void TogglePinnedThread(
 
 	const auto isPinned = !history->isPinnedDialog(filterId);
 	if (isPinned && PinnedLimitReached(controller, history, filterId)) {
+		return;
+	}
+	// PLUGIN-HOOK: dialog_pin_folder
+	if (Plugins::Has(Plugins::Signal::DialogPin)
+		&& Plugins::FilterPin(history->peer, MsgId(), isPinned, filterId)) {
 		return;
 	}
 

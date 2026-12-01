@@ -66,9 +66,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtGui/QTextBlock>
 #include <QtGui/QClipboard>
 #include <QtWidgets/QApplication>
+#include <QtCore/QUrl>
 
 // AyuGram includes
 #include "ayu/features/forward/ayu_forward.h"
+#include "plugins/plugins_hooks.h"
 
 
 namespace {
@@ -1779,6 +1781,24 @@ Ui::InputField::MimeDataHook WrappedMessageFieldMimeHook(
 	return [field, originalHook = std::move(original)](
 			not_null<const QMimeData*> data,
 			Ui::InputField::MimeAction action) {
+		// PLUGIN-HOOK: compose_paste
+		if (action == Ui::InputField::MimeAction::Insert
+			&& Plugins::Has(Plugins::Signal::ComposePaste)) {
+			auto urls = QStringList();
+			for (const auto &url : data->urls()) {
+				urls.push_back(url.toString());
+			}
+			const auto hook = Plugins::FilterComposePaste(
+				data->text(),
+				data->hasImage(),
+				urls);
+			if (hook.verdict == Plugins::Verdict::Cancel) {
+				return true;
+			} else if (hook.verdict == Plugins::Verdict::Modify) {
+				field->textCursor().insertText(hook.text);
+				return true;
+			}
+		}
 		if (data->hasFormat(u"application/x-telegram-input-field"_q)) {
 			if (action == Ui::InputField::MimeAction::Check) {
 				return true;

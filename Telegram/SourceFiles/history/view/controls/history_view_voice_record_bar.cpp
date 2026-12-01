@@ -60,6 +60,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 // AyuGram includes
 #include "ayu/ayu_settings.h"
 #include "boxes/abstract_box.h"
+#include "plugins/plugins_hooks.h"
 
 
 namespace HistoryView::Controls {
@@ -2886,6 +2887,10 @@ void VoiceRecordBar::startRecording() {
 	if (isRecording()) {
 		return;
 	}
+	// PLUGIN-HOOK: record_start
+	if (Plugins::Has(Plugins::Signal::Record)) {
+		Plugins::NotifyRecord("start", _recordingVideo, 0);
+	}
 	auto appearanceCallback = [=] {
 		if (_showAnimation.animating()) {
 			return;
@@ -3218,6 +3223,18 @@ Ui::RoundVideoResult VoiceRecordBar::mergeWithResumePrefix(
 
 void VoiceRecordBar::stopRecording(StopType type, bool ttlBeforeHide) {
 	using namespace ::Media::Capture;
+	// PLUGIN-HOOK: record_stop
+	if (Plugins::Has(Plugins::Signal::Record)) {
+		Plugins::NotifyRecord(
+			((type == StopType::Cancel)
+				? "cancel"
+				: (type == StopType::Send)
+				? "send"
+				: "pause"),
+			_recordingVideo,
+			(crl::time(_recordingSamples) * 1000
+				/ ::Media::Player::kDefaultFrequency));
+	}
 	if (type == StopType::Cancel) {
 		clearResumeState();
 		if (_videoRecorder) {

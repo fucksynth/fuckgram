@@ -27,6 +27,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "wallet/wallet_vault.h"
 #include "window/notifications_manager.h"
 #include "window/window_controller.h"
+#include "plugins/plugins_hooks.h"
 
 namespace Main {
 
@@ -588,6 +589,11 @@ void Domain::activate(not_null<Main::Account*> account) {
 	_active = account.get();
 	_active.current()->sessionValue(
 	) | rpl::start_to_stream(_activeSessions, _activeLifetime);
+
+	// PLUGIN-HOOK: account_switch
+	if (Plugins::Has(Plugins::Signal::AccountSwitch)) {
+		Plugins::NotifyAccount(Plugins::Signal::AccountSwitch, account);
+	}
 
 	if (changed) {
 		if (wasAuthed) {

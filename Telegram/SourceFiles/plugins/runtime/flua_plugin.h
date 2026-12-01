@@ -28,6 +28,10 @@ class HistoryItem;
 class PeerData;
 class QPainter;
 
+namespace Data {
+class DocumentMedia;
+} // namespace Data
+
 namespace Ui {
 class RpWidget;
 } // namespace Ui
@@ -146,6 +150,7 @@ public:
 	void stop();
 
 	[[nodiscard]] bool handles(Event event) const;
+	[[nodiscard]] bool handles(Signal signal) const;
 	[[nodiscard]] const std::vector<MenuEntry> &menu() const;
 	// Bumped on every start / stop.
 	[[nodiscard]] int generation() const;
@@ -166,9 +171,9 @@ public:
 	// Paints a custom row, `size` in unscaled pixels.
 	void paintCanvas(int generation, int ref, QPainter &p, QSize size);
 
-	void messageNew(not_null<HistoryItem*> item);
+	void messageNew(not_null<HistoryItem*> item, mtpTypeId service);
 	[[nodiscard]] SendVerdict messageSend(
-		not_null<PeerData*> peer,
+		const SendTextRequest &request,
 		const QString &text);
 	void appState(const QString &state);
 	void menuClicked(int ref, PeerData *peer, HistoryItem *item);
@@ -179,7 +184,14 @@ public:
 		PeerData *peer,
 		HistoryItem *item,
 		const QString &text);
-	void screen(Plugins::Screen screen, PeerData *peer);
+	void screen(Plugins::Screen screen, PeerData *peer, MsgId topic);
+	// Generic events, see Plugins::Signal. A filter answer of a handler:
+	// false cancels, a string replaces `modifies` for the next handlers.
+	void notifySignal(Signal signal, const EventData &data);
+	[[nodiscard]] EventResult filterSignal(
+		Signal signal,
+		EventData data,
+		const char *modifies);
 	void profileRows(not_null<PeerData*> peer, std::vector<ProfileRow> &rows);
 
 	// Some handler of the event takes this method (0: unknown method).
@@ -262,6 +274,8 @@ private:
 	static int ApiPlayerPrevious(lua_State *L);
 	static int ApiPlayerStop(lua_State *L);
 	static int ApiPlayerSeek(lua_State *L);
+	static int ApiPlayerCover(lua_State *L);
+	static int ApiCursor(lua_State *L);
 	// Reads the menu entry table at `index` (plugin.menu{...}).
 	[[nodiscard]] MenuEntry readMenuEntry(lua_State *L, int index);
 	// Reads the rows the builder returned, at `index`.
@@ -345,6 +359,9 @@ private:
 
 	void pushMessage(lua_State *L, not_null<HistoryItem*> item);
 	void pushPeer(lua_State *L, not_null<PeerData*> peer);
+	void pushEvent(lua_State *L, const EventData &data, int depth);
+	// A handler with a list of chats takes only events about them.
+	[[nodiscard]] bool acceptsPeer(int ref, const EventData &data) const;
 	// Pushes { peer = ..., message = {...} } with what is known.
 	void pushContext(PeerData *peer, HistoryItem *item);
 	void loadSettings();
@@ -370,6 +387,9 @@ private:
 	QString _lastError;
 
 	std::array<std::vector<int>, size_t(Event::Count)> _handlers;
+	std::array<std::vector<int>, size_t(Signal::Count)> _signalHandlers;
+	// Handler reference -> Bot API ids of the chats it wants.
+	std::map<int, base::flat_set<int64>> _peerFilters;
 	std::vector<MenuEntry> _menu;
 	int _nextMenuId = 0;
 	QJsonObject _settings;
@@ -392,6 +412,15 @@ private:
 	int _nextOverlayId = 0;
 	std::map<int, QImage> _images;
 	int _nextImageId = 0;
+	// tg.player.cover(): the cover of the current track, an image id.
+	struct Cover {
+		DocumentId document = 0;
+		std::shared_ptr<Data::DocumentMedia> media;
+		int image = 0;
+		int width = 0;
+		int height = 0;
+	};
+	Cover _cover;
 	ImageLookup _imageLookup;
 
 	// Bumped on every start / stop: async results of an older run are

@@ -528,6 +528,11 @@ void ApiWrap::toggleHistoryArchived(
 		not_null<History*> history,
 		bool archived,
 		Fn<void()> callback) {
+	// PLUGIN-HOOK: dialog_archive
+	if (Plugins::Has(Plugins::Signal::DialogArchive)
+		&& Plugins::FilterArchive(history, archived)) {
+		return;
+	}
 	if (const auto already = _historyArchivedRequests.take(history)) {
 		request(already->first).cancel();
 	}
@@ -4008,6 +4013,16 @@ FullMsgId ApiWrap::forwardMessages(
 		Fn<void(const MessageIdsList&)> sentCallback) {
 	Expects(!draft.items.empty());
 
+	// PLUGIN-HOOK: message_forward
+	if (Plugins::Has(Plugins::Signal::MessageForward)
+		&& Plugins::FilterForward(
+			action.history,
+			draft.items,
+			(draft.options != Data::ForwardOptions::PreserveInfo),
+			(draft.options == Data::ForwardOptions::NoNamesAndCaptions))) {
+		return FullMsgId();
+	}
+
 	const auto fullAyuForward = AyuForward::isFullAyuForwardNeeded(draft.items.front());
 	if (fullAyuForward) {
 		crl::async([=] {
@@ -4902,6 +4917,8 @@ void ApiWrap::sendMessage(
 			.history = message.action.history,
 			.text = message.textWithTags,
 			.replyTo = message.action.replyTo.messageId.msg,
+			.scheduled = message.action.options.scheduled,
+			.silent = message.action.options.silent,
 		});
 		if (hook.verdict == Plugins::Verdict::Cancel) {
 			return;
@@ -5290,6 +5307,14 @@ void ApiWrap::sendInlineResult(
 		SendAction action,
 		std::optional<MsgId> localMessageId,
 		Fn<void(bool)> done) {
+	// PLUGIN-HOOK: inline_send
+	if (Plugins::Has(Plugins::Signal::InlineSend)
+		&& Plugins::FilterInlineSend(action.history, bot, data)) {
+		if (done) {
+			done(false);
+		}
+		return;
+	}
 	StripEphemeralReply(_session, action.replyTo);
 	sendAction(action);
 

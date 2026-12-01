@@ -19,6 +19,7 @@ https://github.com/fucksynth/fuckgram/blob/main/LICENSE
 #include "plugins/runtime/flua_catalog.h"
 #include "plugins/runtime/flua_package.h"
 #include "plugins/runtime/flua_plugin.h"
+#include "plugins/runtime/flua_signals.h"
 #include "plugins/runtime/flua_tl.h"
 #include "plugins/runtime/flua_canvas.h"
 #include "plugins/ui/plugins_manager.h"
@@ -829,6 +830,17 @@ void Host::refreshHooks() {
 	}
 	// Always on: opening a .flua file offers to install it.
 	SetEnabled(Hook::ClientEvent, true);
+	for (auto i = 0; i != int(Signal::Count); ++i) {
+		const auto signal = Signal(i);
+		auto any = false;
+		for (const auto &plugin : _plugins) {
+			if (plugin->handles(signal)) {
+				any = true;
+				break;
+			}
+		}
+		SetEnabled(signal, any);
+	}
 }
 
 SendTextResult Host::sendText(const SendTextRequest &request) {
@@ -838,7 +850,7 @@ SendTextResult Host::sendText(const SendTextRequest &request) {
 		if (!plugin->handles(Event::MessageSend)) {
 			continue;
 		}
-		auto verdict = plugin->messageSend(request.history->peer, text);
+		auto verdict = plugin->messageSend(request, text);
 		if (verdict.cancel) {
 			return { .verdict = Verdict::Cancel };
 		} else if (verdict.text) {
@@ -855,10 +867,10 @@ SendTextResult Host::sendText(const SendTextRequest &request) {
 	};
 }
 
-void Host::newMessage(not_null<HistoryItem*> item) {
+void Host::newMessage(not_null<HistoryItem*> item, mtpTypeId service) {
 	for (const auto &plugin : _plugins) {
 		if (plugin->handles(Event::MessageNew)) {
-			plugin->messageNew(item);
+			plugin->messageNew(item, service);
 		}
 	}
 }
@@ -881,12 +893,51 @@ void Host::appState(AppState state) {
 	}
 }
 
-void Host::screen(Plugins::Screen screen, PeerData *peer) {
+void Host::screen(Plugins::Screen screen, PeerData *peer, MsgId topic) {
 	for (const auto &plugin : _plugins) {
 		if (plugin->handles(Event::Screen)) {
-			plugin->screen(screen, peer);
+			plugin->screen(screen, peer, topic);
 		}
 	}
+}
+
+void Host::notify(Signal signal, const EventData &data) {
+	for (const auto &plugin : _plugins) {
+		if (plugin->handles(signal)) {
+			plugin->notifySignal(signal, data);
+		}
+	}
+}
+
+EventResult Host::filter(Signal signal, const EventData &data) {
+	const auto &info = InfoOf(signal);
+	if (!info.filter) {
+		notify(signal, data);
+		return {};
+	}
+	auto result = EventResult();
+	auto current = std::optional<EventData>();
+	for (const auto &plugin : _plugins) {
+		if (!plugin->handles(signal)) {
+			continue;
+		}
+		auto answer = plugin->filterSignal(
+			signal,
+			current ? *current : data,
+			info.modifies);
+		if (answer.verdict == Verdict::Cancel) {
+			return answer;
+		} else if (answer.verdict == Verdict::Modify) {
+			if (!current) {
+				current = data;
+			}
+			if (info.modifies) {
+				current->text(info.modifies, answer.text);
+			}
+			result = std::move(answer);
+		}
+	}
+	return result;
 }
 
 bool Host::clientEvent(const ClientEventArgs &args) {

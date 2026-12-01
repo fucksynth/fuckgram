@@ -18,6 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/utils/telegram_helpers.h"
+#include "plugins/plugins_hooks.h"
 
 
 namespace HistoryView::Controls {
@@ -157,6 +158,21 @@ void WebpageResolver::request(const QString &link, bool force) {
 		_cache[link] = nullptr;
 		_resolved.fire_copy(link);
 	};
+	// PLUGIN-HOOK: link_preview
+	// A cancelled link resolves to "no preview" through the fail path, on
+	// the next event loop turn as an answer of the server would.
+	if (Plugins::Has(Plugins::Signal::LinkPreview)
+		&& Plugins::FilterLinkPreview(link)) {
+		if (_requestLink == link) {
+			_api.request(base::take(_requestId)).cancel();
+			_requestLink = QString();
+		}
+		_cache[link] = nullptr;
+		crl::on_main(this, [=] {
+			_resolved.fire_copy(link);
+		});
+		return;
+	}
 	_requestLink = link;
 	_requestId = _api.request(
 		MTPmessages_GetWebPagePreview(

@@ -3457,6 +3457,10 @@ void HistoryItem::setRealId(MsgId newId) {
 	if (out() && starsPaid()) {
 		_history->session().credits().load(true);
 	}
+	// PLUGIN-HOOK: message_sent
+	if (Plugins::Has(Plugins::Signal::MessageSent)) {
+		Plugins::NotifyMessageSent(this, oldId);
+	}
 }
 
 bool HistoryItem::canPin() const {
@@ -4813,6 +4817,10 @@ void HistoryItem::sendFailed() {
 	_history->session().changes().historyUpdated(
 		_history,
 		Data::HistoryUpdate::Flag::ClientSideMessages);
+	// PLUGIN-HOOK: message_failed
+	if (Plugins::Has(Plugins::Signal::MessageFailed)) {
+		Plugins::NotifyMessageFailed(this);
+	}
 }
 
 bool HistoryItem::needCheck() const {
@@ -5769,9 +5777,16 @@ void HistoryItem::setReactions(const MTPMessageReactions *reactions) {
 void HistoryItem::updateReactions(const MTPMessageReactions *reactions) {
 	const auto wasRecentUsers = LookupRecentUnreadReactedUsers(this);
 	const auto hadUnread = hasUnreadReaction();
+	const auto pluginReactors = Plugins::Has(Plugins::Signal::ReactionNew)
+		? Plugins::SnapshotReactors(this)
+		: std::nullopt;
 	const auto changed = changeReactions(reactions);
 	if (!changed) {
 		return;
+	}
+	// PLUGIN-HOOK: reaction_new
+	if (pluginReactors) {
+		Plugins::NotifyReactions(this, *pluginReactors);
 	}
 	const auto hasUnread = _reactions && _reactions->hasUnread();
 	if (hasUnread && !hadUnread) {

@@ -1228,6 +1228,10 @@ void Updates::handleSendActionUpdate(
 		}
 		return;
 	}
+	// PLUGIN-HOOK: typing
+	if (Plugins::Has(Plugins::Signal::Typing)) {
+		Plugins::NotifyTyping(history, rootId, from, action);
+	}
 	session().data().sendActionManager().registerFor(
 		history,
 		rootId,
@@ -2462,6 +2466,12 @@ void Updates::feedUpdate(const MTPUpdate &update) {
 	case mtpc_updateNewBotConnection:
 	case mtpc_updateNewAuthorization: {
 		session().api().authorizations().apply(update);
+		// PLUGIN-HOOK: auth_new
+		if (update.type() == mtpc_updateNewAuthorization
+			&& Plugins::Has(Plugins::Signal::AuthNew)) {
+			Plugins::NotifyNewAuthorization(
+				update.c_updateNewAuthorization());
+		}
 	} break;
 
 	case mtpc_updateServiceNotification: {

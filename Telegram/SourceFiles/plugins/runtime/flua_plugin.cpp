@@ -12,7 +12,9 @@ https://github.com/fucksynth/fuckgram/blob/main/LICENSE
 #include "core/application.h"
 #include "base/unixtime.h"
 #include "data/data_document.h"
+#include "data/data_document_media.h"
 #include "data/data_drafts.h"
+#include "data/data_file_origin.h"
 #include "data/data_histories.h"
 #include "data/data_peer.h"
 #include "data/data_session.h"
@@ -32,10 +34,12 @@ https://github.com/fucksynth/fuckgram/blob/main/LICENSE
 #include "mtproto/mtproto_response.h"
 #include "plugins/plugins_hooks.h"
 #include "plugins/runtime/flua_runtime.h"
+#include "plugins/runtime/flua_signals.h"
 #include "plugins/runtime/flua_tl.h"
 #include "storage/localimageloader.h"
 #include "storage/storage_media_prepare.h"
 #include "ui/basic_click_handlers.h"
+#include "ui/image/image.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/chat/attach/attach_prepare.h"
 #include "ui/layers/generic_box.h"
@@ -61,6 +65,7 @@ https://github.com/fucksynth/fuckgram/blob/main/LICENSE
 #include <QtCore/QRegularExpression>
 #include <QtCore/QUrl>
 #include <QtGui/QClipboard>
+#include <QtGui/QCursor>
 #include <QtGui/QGuiApplication>
 #include <QtNetwork/QNetworkAccessManager>
 #include <QtNetwork/QNetworkReply>
@@ -710,6 +715,7 @@ void Plugin::stop() {
 			widget->deleteLater();
 		}
 	}
+	_cover = Cover();
 	_images.clear();
 	_settingsPage = kNoRef;
 	_pageBuilders.clear();
@@ -718,7 +724,11 @@ void Plugin::stop() {
 	for (auto &list : _handlers) {
 		list.clear();
 	}
+	for (auto &list : _signalHandlers) {
+		list.clear();
+	}
 	_methodFilters.clear();
+	_peerFilters.clear();
 	_menu.clear();
 	addToJournal(u"stopped"_q);
 	_host->refreshHooks();
@@ -865,6 +875,7 @@ void Plugin::registerApi() {
 	set("image_free", &Plugin::ApiImageFree);
 	set("overlay", &Plugin::ApiOverlay);
 	set("window_size", &Plugin::ApiWindowSize);
+	set("cursor", &Plugin::ApiCursor);
 	lua_setfield(_lua, -2, "ui");
 	lua_newtable(_lua);
 	set("state", &Plugin::ApiPlayerState);
@@ -875,6 +886,7 @@ void Plugin::registerApi() {
 	set("previous", &Plugin::ApiPlayerPrevious);
 	set("stop", &Plugin::ApiPlayerStop);
 	set("seek", &Plugin::ApiPlayerSeek);
+	set("cover", &Plugin::ApiPlayerCover);
 	lua_setfield(_lua, -2, "player");
 	set("async", &Plugin::ApiAsync);
 	lua_newtable(_lua);
@@ -1013,6 +1025,10 @@ bool Plugin::handles(Event event) const {
 	return _lua && !_handlers[size_t(event)].empty();
 }
 
+bool Plugin::handles(Signal signal) const {
+	return _lua && !_signalHandlers[size_t(signal)].empty();
+}
+
 const std::vector<MenuEntry> &Plugin::menu() const {
 	return _menu;
 }
@@ -1060,7 +1076,8 @@ void Plugin::pushPeer(lua_State *L, not_null<PeerData*> peer) {
 	lua_setfield(L, -2, "verified");
 }
 
-void Plugin::messageNew(not_null<HistoryItem*> item) {
+void Plugin::messageNew(not_null<HistoryItem*> item, mtpTypeId service) {
+	const auto name = service ? Tl::Name(service) : QByteArray();
 	const auto handlers = _handlers[size_t(Event::MessageNew)];
 	for (const auto ref : handlers) {
 		if (!_lua) {
@@ -1068,13 +1085,22 @@ void Plugin::messageNew(not_null<HistoryItem*> item) {
 		}
 		lua_rawgeti(_lua, LUA_REGISTRYINDEX, ref);
 		pushMessage(_lua, item);
+		if (item->isService()) {
+			if (name.isEmpty()) {
+				lua_pushboolean(_lua, 1);
+			} else {
+				lua_pushlstring(_lua, name.constData(), size_t(name.size()));
+			}
+			lua_setfield(_lua, -2, "service");
+		}
 		call(1, 0, kEventBudget);
 	}
 }
 
 SendVerdict Plugin::messageSend(
-		not_null<PeerData*> peer,
+		const SendTextRequest &request,
 		const QString &text) {
+	const auto peer = request.history->peer;
 	auto result = SendVerdict();
 	auto current = text;
 	const auto handlers = _handlers[size_t(Event::MessageSend)];
@@ -1083,11 +1109,21 @@ SendVerdict Plugin::messageSend(
 			break;
 		}
 		lua_rawgeti(_lua, LUA_REGISTRYINDEX, ref);
-		lua_createtable(_lua, 0, 2);
+		lua_createtable(_lua, 0, 5);
 		lua_pushinteger(_lua, BotApiId(peer->id));
 		lua_setfield(_lua, -2, "peer");
 		PushString(_lua, current);
 		lua_setfield(_lua, -2, "text");
+		if (request.replyTo) {
+			lua_pushinteger(_lua, lua_Integer(request.replyTo.bare));
+			lua_setfield(_lua, -2, "reply_to");
+		}
+		if (request.scheduled) {
+			lua_pushinteger(_lua, lua_Integer(request.scheduled));
+			lua_setfield(_lua, -2, "schedule");
+		}
+		lua_pushboolean(_lua, request.silent ? 1 : 0);
+		lua_setfield(_lua, -2, "silent");
 		if (!call(1, 1, kFilterBudget)) {
 			continue;
 		}
@@ -1249,7 +1285,7 @@ std::optional<QString> Plugin::display(
 	return result;
 }
 
-void Plugin::screen(Plugins::Screen screen, PeerData *peer) {
+void Plugin::screen(Plugins::Screen screen, PeerData *peer, MsgId topic) {
 	const auto handlers = _handlers[size_t(Event::Screen)];
 	for (const auto ref : handlers) {
 		if (!_lua) {
@@ -1259,8 +1295,134 @@ void Plugin::screen(Plugins::Screen screen, PeerData *peer) {
 		pushContext(peer, nullptr);
 		lua_pushstring(_lua, ScreenName(screen));
 		lua_setfield(_lua, -2, "screen");
+		if (topic) {
+			lua_pushinteger(_lua, lua_Integer(topic.bare));
+			lua_setfield(_lua, -2, "topic");
+		}
 		call(1, 0, kEventBudget);
 	}
+}
+
+void Plugin::pushEvent(lua_State *L, const EventData &data, int depth) {
+	using Type = EventField::Type;
+	luaL_checkstack(L, 4, "event");
+	lua_createtable(L, 0, int(data.fields.size()));
+	for (const auto &field : data.fields) {
+		switch (field.type) {
+		case Type::Bool:
+			lua_pushboolean(L, field.number ? 1 : 0);
+			break;
+		case Type::Int:
+			lua_pushinteger(L, lua_Integer(field.number));
+			break;
+		case Type::String:
+			PushString(L, field.string);
+			break;
+		case Type::Bytes:
+			lua_pushlstring(
+				L,
+				field.bytes.constData(),
+				size_t(field.bytes.size()));
+			break;
+		case Type::Peer:
+			lua_pushinteger(L, BotApiId(field.peer));
+			break;
+		case Type::Message:
+			if (field.item) {
+				pushMessage(L, field.item);
+			} else {
+				lua_pushnil(L);
+			}
+			break;
+		case Type::Ints: {
+			lua_createtable(L, int(field.numbers.size()), 0);
+			auto index = lua_Integer(0);
+			for (const auto value : field.numbers) {
+				lua_pushinteger(L, lua_Integer(value));
+				lua_rawseti(L, -2, ++index);
+			}
+		} break;
+		case Type::Strings: {
+			lua_createtable(L, int(field.strings.size()), 0);
+			auto index = lua_Integer(0);
+			for (const auto &value : field.strings) {
+				PushString(L, value);
+				lua_rawseti(L, -2, ++index);
+			}
+		} break;
+		case Type::Records: {
+			lua_createtable(L, int(field.records.size()), 0);
+			auto index = lua_Integer(0);
+			for (const auto &record : field.records) {
+				if (depth < 4) {
+					pushEvent(L, record, depth + 1);
+				} else {
+					lua_pushboolean(L, 0);
+				}
+				lua_rawseti(L, -2, ++index);
+			}
+		} break;
+		default:
+			lua_pushnil(L);
+			break;
+		}
+		lua_setfield(L, -2, field.key);
+	}
+}
+
+bool Plugin::acceptsPeer(int ref, const EventData &data) const {
+	const auto i = _peerFilters.find(ref);
+	if (i == end(_peerFilters)) {
+		return true;
+	}
+	const auto field = data.find("peer");
+	return field
+		&& (field->type == EventField::Type::Peer)
+		&& i->second.contains(BotApiId(field->peer));
+}
+
+void Plugin::notifySignal(Signal signal, const EventData &data) {
+	const auto handlers = _signalHandlers[size_t(signal)];
+	for (const auto ref : handlers) {
+		if (!_lua) {
+			break;
+		} else if (!acceptsPeer(ref, data)) {
+			continue;
+		}
+		lua_rawgeti(_lua, LUA_REGISTRYINDEX, ref);
+		pushEvent(_lua, data, 0);
+		call(1, 0, kEventBudget);
+	}
+}
+
+EventResult Plugin::filterSignal(
+		Signal signal,
+		EventData data,
+		const char *modifies) {
+	auto result = EventResult();
+	const auto handlers = _signalHandlers[size_t(signal)];
+	for (const auto ref : handlers) {
+		if (!_lua) {
+			break;
+		} else if (!acceptsPeer(ref, data)) {
+			continue;
+		}
+		lua_rawgeti(_lua, LUA_REGISTRYINDEX, ref);
+		pushEvent(_lua, data, 0);
+		if (!call(1, 1, kFilterBudget)) {
+			continue;
+		}
+		if (lua_isboolean(_lua, -1) && !lua_toboolean(_lua, -1)) {
+			lua_pop(_lua, 1);
+			return { .verdict = Verdict::Cancel };
+		} else if (modifies && lua_type(_lua, -1) == LUA_TSTRING) {
+			result.verdict = Verdict::Modify;
+			result.text = ToString(_lua, -1);
+			data.text(modifies, result.text);
+		}
+		lua_pop(_lua, 1);
+	}
+	return result;
 }
 
 void Plugin::profileRows(
@@ -1595,6 +1757,45 @@ int Plugin::ApiOn(lua_State *L) {
 		if (name == QString::fromLatin1(EventName(Event(i)))) {
 			event = Event(i);
 			break;
+		}
+	}
+	if (event == Event::Count) {
+		for (const auto &info : kSignals) {
+			if (name != QString::fromLatin1(info.name)) {
+				continue;
+			}
+			if (info.permission) {
+				plugin->requirePermission(L, info.permission);
+			}
+			// An optional chat id or list of them: only events about
+			// these chats reach the handler.
+			auto peers = std::optional<base::flat_set<int64>>();
+			if (lua_isinteger(L, 3)) {
+				peers.emplace();
+				peers->emplace(int64(lua_tointeger(L, 3)));
+			} else if (!lua_isnoneornil(L, 3)) {
+				luaL_checktype(L, 3, LUA_TTABLE);
+				peers.emplace();
+				const auto count = lua_Integer(lua_rawlen(L, 3));
+				for (auto i = lua_Integer(1); i <= count; ++i) {
+					lua_rawgeti(L, 3, i);
+					if (!lua_isinteger(L, -1)) {
+						return luaL_error(L, "chat ids must be integers");
+					}
+					peers->emplace(int64(lua_tointeger(L, -1)));
+					lua_pop(L, 1);
+				}
+			}
+			lua_pushvalue(L, 2);
+			const auto ref = luaL_ref(L, LUA_REGISTRYINDEX);
+			plugin->_signalHandlers[size_t(info.signal)].push_back(ref);
+			if (peers) {
+				plugin->_peerFilters.emplace(ref, std::move(*peers));
+			}
+			crl::on_main(plugin, [host = plugin->_host] {
+				host->refreshHooks();
+			});
+			return 0;
 		}
 	}
 	switch (event) {
@@ -2410,6 +2611,8 @@ int Plugin::ApiEditMessage(lua_State *L) {
 		if (!item) {
 			return;
 		}
+		// The plugin's own edit skips the message.edit.send filters.
+		const auto bypass = Plugins::BypassScope();
 		Api::EditTextMessage(
 			item,
 			Formatted(text, mode),
@@ -2466,6 +2669,7 @@ int Plugin::ApiDeleteMessages(lua_State *L) {
 	}
 	const auto count = int(list.size());
 	crl::on_main(session, [=] {
+		const auto bypass = Plugins::BypassScope();
 		session->data().histories().deleteMessages(list, revoke);
 		session->data().sendHistoryChangeNotifications();
 	});
@@ -4069,6 +4273,92 @@ int Plugin::ApiPlayerSeek(lua_State *L) {
 		player->startSeeking(type);
 		player->finishSeeking(type, progress);
 	});
+}
+
+// tg.player.cover() -> id, width, height of the cover of the current
+// track for c:image(), nil while it loads or when the track has none.
+int Plugin::ApiPlayerCover(lua_State *L) {
+	const auto plugin = From(L);
+	plugin->requirePermission(L, kPermPlayer);
+	const auto player = Media::Player::instance();
+	const auto state = player->getState(ActivePlayerType());
+	const auto document = state.id.audio();
+	auto &cover = plugin->_cover;
+	const auto drop = [&] {
+		if (cover.image) {
+			plugin->_images.erase(cover.image);
+		}
+		cover = Cover();
+	};
+	if (!document || Media::Player::IsStoppedOrStopping(state.state)) {
+		drop();
+		lua_pushnil(L);
+		return 1;
+	}
+	if (cover.document != document->id) {
+		drop();
+		cover.document = document->id;
+		cover.media = document->createMediaView();
+		cover.media->thumbnailWanted(Data::FileOrigin(state.id.contextId()));
+	}
+	if (cover.image && !plugin->_images.contains(cover.image)) {
+		cover.image = 0; // the plugin freed it with tg.ui.image_free
+	}
+	if (!cover.image) {
+		const auto thumbnail = cover.media
+			? cover.media->thumbnail()
+			: nullptr;
+		if (!thumbnail) {
+			lua_pushnil(L);
+			return 1;
+		}
+		auto image = thumbnail->original();
+		if (image.isNull()) {
+			lua_pushnil(L);
+			return 1;
+		} else if (int(plugin->_images.size()) >= kMaxImages) {
+			return luaL_error(L, "a plugin keeps up to %d images", kMaxImages);
+		}
+		if (image.width() > kMaxImageSide || image.height() > kMaxImageSide) {
+			image = image.scaled(
+				kMaxImageSide,
+				kMaxImageSide,
+				Qt::KeepAspectRatio,
+				Qt::SmoothTransformation);
+		}
+		image = std::move(image).convertToFormat(
+			QImage::Format_ARGB32_Premultiplied);
+		cover.image = ++plugin->_nextImageId;
+		cover.width = image.width();
+		cover.height = image.height();
+		plugin->_images.emplace(cover.image, std::move(image));
+	}
+	lua_pushinteger(L, cover.image);
+	lua_pushinteger(L, cover.width);
+	lua_pushinteger(L, cover.height);
+	return 3;
+}
+
+// tg.ui.cursor() -> x, y of the mouse in the window content at 100 %
+// scale, nil when it is outside.
+int Plugin::ApiCursor(lua_State *L) {
+	const auto plugin = From(L);
+	plugin->requirePermission(L, kPermUi);
+	const auto window = Core::App().activeWindow();
+	const auto body = window ? window->widget()->bodyWidget() : nullptr;
+	if (!body) {
+		lua_pushnil(L);
+		return 1;
+	}
+	const auto point = body->mapFromGlobal(QCursor::pos());
+	if (!body->rect().contains(point)) {
+		lua_pushnil(L);
+		return 1;
+	}
+	const auto scale = style::Scale() / 100.;
+	lua_pushinteger(L, lua_Integer(std::round(point.x() / scale)));
+	lua_pushinteger(L, lua_Integer(std::round(point.y() / scale)));
+	return 2;
 }
 
 } // namespace Plugins::Flua

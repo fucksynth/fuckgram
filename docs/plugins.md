@@ -126,14 +126,15 @@ Settings → Plugins → Plugin engine:
 
 | Lua | Permission | What it does |
 |---|---|---|
-| `plugin.on("message.new", fn(msg))` | `messages.read` | new incoming message |
-| `plugin.on("message.send", fn(draft))` | `messages.send` | outgoing text: return `false` to cancel, a string to replace, `nil` to keep |
+| `plugin.on("message.new", fn(msg))` | `messages.read` | new incoming message; for a service message (pin, join, call...) `msg.service` is the name of its action, e.g. `messageActionPinMessage` |
+| `plugin.on("message.send", fn(draft))` | `messages.send` | outgoing text: `draft.peer`, `draft.text`, `draft.reply_to`, `draft.schedule` (unixtime, scheduled messages only), `draft.silent`; return `false` to cancel, a string to replace, `nil` to keep |
 | `plugin.on("app.state", fn(state))` | — | `started`, `active`, `inactive`, `stopping` |
 | `plugin.on("url.open", fn(link))` | `links` | `link.url`, `link.local` (tg://); return `true` to handle it instead of the client |
 | `plugin.on("action", fn(action))` | `actions` | `action.type`: `reply`, `reaction`, `call`, `transcribe`, `notification`, `player.next`, `player.previous`, `player.stop`, `play`, `file.open`, `select`, `message.menu`, `header.click`; return `false` to cancel |
 | `plugin.on("display", fn(shown))` | `display` | `shown.place`: `message`, `chat.list`, `chat.title`, `chat.status`, `copy`; return a string to show (or copy) instead |
-| `plugin.on("screen", fn(screen))` | `chats.read` | `screen.screen`: `chat.list`, `chat`, `profile`; `screen.peer` |
+| `plugin.on("screen", fn(screen))` | `chats.read` | `screen.screen`: `chat.list`, `chat`, `profile`; `screen.peer`; `screen.topic` when a forum topic is open |
 | `plugin.on("profile.rows", fn(peer))` | `ui` | return `{ { label = ..., value = ... }, ... }` to add rows to a profile |
+| `plugin.on(event, fn(e), chats)` | see [More events](#more-events) | messages, calls, typing, reads, the window, accounts and more; `chats` is optional |
 | `plugin.menu(place, text, fn(ctx))`, `plugin.menu{...}` | `ui` | menu item or settings row, see [Pages, menus and drawing](#pages-menus-and-drawing); returns an id for `plugin.menu_remove(id)` |
 | `plugin.settings.page(builder)` | `ui` | the plugin's settings page (a gear on its card), see below |
 | `plugin.settings.get(key, default)`, `.set(key, value)` | `storage` | small values kept between runs |
@@ -172,6 +173,91 @@ Settings → Plugins → Plugin engine:
 `msg` is `{ id, peer, from, text, out, date }`. Chat ids are written as in the
 Bot API: users `> 0`, basic groups `< 0`, channels and supergroups
 `-100…`.
+
+### More events
+
+Every event below is a table. Where it has a `peer`, an optional third
+argument of `plugin.on` limits the handler to some chats:
+
+```lua
+plugin.on("user.status", function(e)
+    tg.log(e.peer, e.status)
+end, { 777000, 123456789 })   -- one id works too
+```
+
+Events marked **filter** wait for the answer: return `false` to cancel
+what is about to happen, `nil` to let it go. Where the table says so, a
+string replaces a field (the next plugin sees the new value). A filter
+has 50 ms, like `message.send`; anything longer belongs in
+`tg.timer.after`. What plugins do through `tg.messages.*` skips these
+filters, so a plugin never has to answer its own edit or delete.
+
+`message` in a table is a message as in `message.new` (`{ id, peer, from,
+text, out, date }`), present while the message is loaded.
+
+**Messages**
+
+| Event | Permission | Data | Answer |
+|---|---|---|---|
+| `message.edit` | `messages.read` | `peer`, `id`, `old_text`, `text`, `date`, `message`; only when the text changed, service messages are skipped | — |
+| `message.delete` | `messages.read` | `peer` (channels and supergroups only), `ids`, `messages` — `{ id, peer, from, text, out, date }` of those that were loaded | — |
+| `message.sent` | `messages.send` | `peer`, `id` (the real one), `local_id`, `message` | — |
+| `message.failed` | `messages.send` | `peer`, `id` (local), `message` | — |
+| `message.read` | `messages.read` | `peer`, `max_id`: your messages up to it were read | — |
+| `reaction.new` | `messages.read` | `peer`, `id`, `message`, `reactors` — `{ peer, emoji, custom_emoji_id, paid, big }` of the new ones, on your own messages | — |
+| `media.send` | `messages.send` | `peer`, `kind` (`sticker`, `gif`, `video`, `round`, `voice`, `audio`, `file`, `photo`, `dice`), `document`, `name`, `emoji` | **filter** |
+| `inline.send` | `messages.send` | `peer`, `bot`, `query_id`, `id`, `title`, `description`, `url`, `document` | **filter** |
+| `message.forward` | `messages.send` | `peer` (where to), `from`, `ids`, `drop_author`, `drop_captions` | **filter** |
+| `message.edit.send` | `messages.send` | `peer`, `id`, `text`, `message` | **filter**; a string is sent instead (as plain text), `""` cancels |
+| `message.delete.request` | `actions` | `messages` — `{ peer, id }`, `revoke` (for everyone) | **filter** |
+| `poll.vote` | `actions` | `peer`, `id`, `question`, `answers` (texts), `options` (numbers from 1), `retract` | **filter** |
+| `bot.button` | `actions` | `peer`, `id`, `bot`, `type` (`text`, `url`, `callback`, `game`, `web_app`, `switch_inline`, `request_phone`, `copy`...), `text`, `data` (bytes), `url` | **filter** |
+| `upload` | `messages.send` | `phase` (`progress` at most twice a second, `done`, `fail`), `peer`, `id` (local), `sent`, `total` (bytes), `name` | — |
+| `download.done` | `messages.read` | `peer`, `id`, `message`, `name`, `mime`, `size`, `path` | — |
+
+**Typing and the message field**
+
+| Event | Permission | Data | Answer |
+|---|---|---|---|
+| `compose.change` | `compose` | `text`, `peer`; 400 ms after the last change, not for text a plugin set | — |
+| `compose.paste` | `compose` | `text`, `has_image`, `urls`, `peer`; also files dropped on the field | **filter**; a string is inserted instead |
+| `inline.query` | `messages.send` | `bot`, `peer`, `query`, `offset` (set for the next pages) | **filter**; a string is sent as the query, results stay under what was typed |
+| `link.preview` | `links` | `url`, `peer` | **filter**; cancelled links show no preview |
+| `record` | `actions` | `phase` (`start`, `pause`, `cancel`, `send`), `round`, `duration_ms`, `peer` | — |
+
+**Chats**
+
+| Event | Permission | Data | Answer |
+|---|---|---|---|
+| `typing` | `chats.read` | `peer`, `from`, `topic`, `action` (`typing`, `cancel`, `record_voice`, `upload_voice`, `record_video`, `upload_video`, `record_round`, `upload_round`, `upload_photo`, `upload_document`, `sticker`, `location`, `contact`, `game`, `import`, `other`); the same action of the same user at most every 3 seconds | — |
+| `chat.read` | `actions` | `peer`, `max_id` | **filter**; a cancelled read is not sent to the server, the chat still looks read here |
+| `story.view` | `actions` | `peer`, `id` | **filter**; the story is not marked as viewed |
+| `dialog.archive` | `actions` | `peer`, `archived` | **filter** |
+| `dialog.mute` | `actions` | `peer`, `topic`, `mute`, `forever`, `period` (seconds) | **filter** |
+| `dialog.pin` | `actions` | `peer`, `topic`, `pinned`, `folder` (0 for the main list) | **filter** |
+| `user.status` | `chats.read` | `peer`, `online`, `status` (`online`, `recently`, `week`, `month`, `long_ago`, `offline`, `hidden`), `last_seen` (unixtime, 0 if hidden) | — |
+| `contact` | `chats.read` | `peer`, `is_contact`; changes only, not the first load | — |
+| `block` | `chats.read` | `peer`, `blocked`; changes only | — |
+| `chat.member` | `chats.read` | `peer`, `joined`: you joined or left a channel or supergroup | — |
+
+**Calls**
+
+| Event | Permission | Data | Answer |
+|---|---|---|---|
+| `call.incoming` | `actions` | `peer`, `video` | **filter**; a cancelled call is declined as busy |
+| `call.state` | `actions` | `peer`, `state` (`requesting`, `waiting`, `ringing`, `incoming`, `exchanging_keys`, `established`, `hanging_up`, `ended`, `busy`, `failed`...), `incoming`, `video`, `duration_ms` | — |
+
+**The client**
+
+| Event | Permission | Data | Answer |
+|---|---|---|---|
+| `account.switch` | `chats.read` | `peer`: your account that became active | — |
+| `account.login`, `account.logout` | `chats.read` | `peer` of the account | — |
+| `auth.new` | `messages.read` | `device`, `location`, `date`, `unconfirmed`: someone signed in to your account | — |
+| `connection` | — | `state` (`connecting`, `waiting`, `online`), `account`; the active account only, repeats are dropped | — |
+| `player.track` | `player` | `title`, `performer`, `duration` (seconds), `voice`, `document`, `peer`, `message` | — |
+| `theme` | — | `dark`; 300 ms after the colors changed | — |
+| `window` | — | `state` (`minimized`, `maximized`, `normal`, `fullscreen`, `tray`, `shown`) | — |
 
 ### Pages, menus and drawing
 
@@ -303,6 +389,7 @@ larger than 2048 px are scaled down.
 | `tg.ui.open(target)` | `ui` | opens a chat id, `"@username"` or a link |
 | `tg.dump(value)` | — | readable text of a value, tables with their fields |
 | `tg.ui.window_size()` | `ui` | width and height of the window content, at 100 % scale |
+| `tg.ui.cursor()` | `ui` | `x, y` of the mouse in the window content, in the same pixels as overlays; `nil` when it is outside the window |
 | `tg.now()` | — | milliseconds of a steady clock, for animations |
 
 #### The music player
@@ -316,6 +403,8 @@ buttons (`examples/plugins/material_player` draws its own player with it).
 | `tg.player.toggle()`, `.play()`, `.pause()`, `.stop()` | |
 | `tg.player.next()`, `.previous()` | |
 | `tg.player.seek(fraction)` | `0` is the start, `1` the end |
+| `tg.player.cover()` | `id, width, height` of the cover of the current track for `c:image()`; `nil` while it loads (ask again a bit later) or when the track has none. The picture is replaced on the next track and counts toward the 64 images |
+| `plugin.on("player.track", fn(track))` | the player switched to another track, see [More events](#more-events) |
 
 #### Formatting and files
 

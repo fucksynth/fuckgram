@@ -47,6 +47,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 // AyuGram includes
 #include "ayu/ayu_settings.h"
 #include "ayu/utils/telegram_helpers.h"
+#include "plugins/plugins_hooks.h"
 
 
 namespace {
@@ -183,8 +184,13 @@ void UserData::setIsContact(bool is) {
 		? ContactStatus::Contact
 		: ContactStatus::NotContact;
 	if (_contactStatus != status) {
+		const auto known = (_contactStatus != ContactStatus::Unknown);
 		_contactStatus = status;
 		session().changes().peerUpdated(this, UpdateFlag::IsContact);
+		// PLUGIN-HOOK: contact
+		if (known && Plugins::Has(Plugins::Signal::Contact)) {
+			Plugins::NotifyContact(this, is);
+		}
 	}
 }
 
