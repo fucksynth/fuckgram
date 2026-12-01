@@ -27,6 +27,13 @@ inline constexpr auto kPermMessagesManage = "messages.manage";
 inline constexpr auto kPermMtproto = "mtproto";
 // The music player: what plays and its buttons (tg.player).
 inline constexpr auto kPermPlayer = "player";
+// Your accounts: logins, logouts, switching between accounts and logins
+// from other devices. Marked as especially dangerous everywhere.
+inline constexpr auto kPermAccounts = "accounts";
+
+// Permissions shown in red with a warning not to install the plugin
+// unless you trust its author completely.
+[[nodiscard]] bool IsDangerousPermission(const QString &permission);
 
 [[nodiscard]] const std::vector<QString> &KnownPermissions();
 

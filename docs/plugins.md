@@ -249,11 +249,13 @@ text, out, date }`), present while the message is loaded.
 
 **The client**
 
+The account events need the `accounts` permission. The client shows it in red as especially dangerous and not recommended: a plugin that watches logins, logouts and sign-ins from other devices can be used to spy on you. Install such a plugin only if you know and trust its author, and prefer plugins that do without it.
+
 | Event | Permission | Data | Answer |
 |---|---|---|---|
-| `account.switch` | `chats.read` | `peer`: your account that became active | — |
-| `account.login`, `account.logout` | `chats.read` | `peer` of the account | — |
-| `auth.new` | `messages.read` | `device`, `location`, `date`, `unconfirmed`: someone signed in to your account | — |
+| `account.switch` | `accounts` ⚠ | `peer`: your account that became active | — |
+| `account.login`, `account.logout` | `accounts` ⚠ | `peer` of the account | — |
+| `auth.new` | `accounts` ⚠ | `device`, `location`, `date`, `unconfirmed`: someone signed in to your account | — |
 | `connection` | — | `state` (`connecting`, `waiting`, `online`), `account`; the active account only, repeats are dropped | — |
 | `player.track` | `player` | `title`, `performer`, `duration` (seconds), `voice`, `document`, `peer`, `message` | — |
 | `theme` | — | `dark`; 300 ms after the colors changed | — |
@@ -671,3 +673,5 @@ a plugin must cancel, change or add something.
 3. Add `<name>` to [`tools/plugin_hooks.txt`](../tools/plugin_hooks.txt).
 4. Run `python tools/check_plugin_hooks.py`. Run it again after every merge
    of a new AyuGram / Telegram Desktop version: it fails if a hook got lost.
+
+

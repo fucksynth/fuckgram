@@ -226,8 +226,14 @@ const std::vector<QString> &KnownPermissions() {
 		QString::fromLatin1(kPermMtproto),
 		QString::fromLatin1(kPermMessagesManage),
 		QString::fromLatin1(kPermPlayer),
+		QString::fromLatin1(kPermAccounts),
 	};
 	return result;
+}
+
+bool IsDangerousPermission(const QString &permission) {
+	return (permission == QString::fromLatin1(kPermMtproto))
+		|| (permission == QString::fromLatin1(kPermAccounts));
 }
 
 const std::vector<QString> &KnownCategories() {

@@ -166,6 +166,12 @@ QString PermissionText(const QString &permission) {
 		return pick(
 			"edit and delete messages",
 			"редактировать и удалять сообщения");
+	} else if (is(kPermAccounts)) {
+		return pick(
+			"⚠ ESPECIALLY DANGEROUS, NOT RECOMMENDED: watches your accounts "
+			"(logins, logouts, switching accounts, logins from other devices)",
+			"⚠ ОСОБО ОПАСНО, НЕ РЕКОМЕНДУЕТСЯ: следит за вашими аккаунтами "
+			"(входы, выходы, смена аккаунта, входы с других устройств)");
 	} else if (is(kPermMtproto)) {
 		return pick(
 			"⚠ FULL ACCESS TO YOUR ACCOUNT: send any request to Telegram, "

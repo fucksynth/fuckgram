@@ -156,6 +156,10 @@ constexpr auto kDocsUrl
 	return (permission == QString::fromLatin1(kPermMtproto));
 }
 
+[[nodiscard]] bool IsAccounts(const QString &permission) {
+	return (permission == QString::fromLatin1(kPermAccounts));
+}
+
 // Two or three words for a card; the install box has the full text.
 [[nodiscard]] QString ShortPermission(const QString &permission) {
 	const auto is = [&](const char *name) {
@@ -187,6 +191,10 @@ constexpr auto kDocsUrl
 		return Translated("music player", "плеер");
 	} else if (IsMtproto(permission)) {
 		return Translated("full account access", "полный доступ к аккаунту");
+	} else if (IsAccounts(permission)) {
+		return Translated(
+			"accounts: dangerous",
+			"аккаунты: опасно");
 	}
 	return permission;
 }
@@ -217,7 +225,7 @@ constexpr auto kDocsUrl
 		return st::menuIconChats;
 	} else if (is(kPermPlayer)) {
 		return st::menuIconSoundOn;
-	} else if (IsMtproto(permission)) {
+	} else if (IsMtproto(permission) || IsAccounts(permission)) {
 		return st::menuIconAdmin;
 	}
 	return st::menuIconPermissions;
@@ -437,7 +445,7 @@ void PluginCard::refreshState() {
 	for (const auto &permission : _view.permissions) {
 		_badges.push_back({
 			ShortPermission(permission),
-			(IsMtproto(permission)
+			(IsDangerousPermission(permission)
 				? st::attentionButtonFg->c
 				: st::windowActiveTextFg->c),
 		});
@@ -631,7 +639,7 @@ void PluginCard::mousePressEvent(QMouseEvent *e) {
 		raw,
 		PermissionText(permission),
 		st::boxLabel);
-	if (IsMtproto(permission)) {
+	if (IsDangerousPermission(permission)) {
 		label->setTextColorOverride(st::attentionButtonFg->c);
 	}
 	const auto icon = &PermissionIcon(permission);
