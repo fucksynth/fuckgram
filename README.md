@@ -5,7 +5,7 @@
 [ English | [Русский](README-RU.md) ]
 
 fuckgram is a Telegram Desktop client with Lua plugins. It is built on
-[Telegram Desktop](https://github.com/telegramdesktop/tdesktop) 7.4.6 and
+[Telegram Desktop](https://github.com/telegramdesktop/tdesktop) 7.4.7 and
 includes everything from [AyuGram Desktop](https://github.com/AyuGram/AyuGramDesktop).
 
 [![Windows](https://github.com/fucksynth/fuckgram/actions/workflows/win.yml/badge.svg?branch=release)](https://github.com/fucksynth/fuckgram/actions/workflows/win.yml)
@@ -16,7 +16,7 @@ Plugins: [@fuckgramplugins](https://t.me/fuckgramplugins) ·
 [Official plugins](https://github.com/fucksynth/fuckgram-plugins)
 
 > Right now we build for Windows 10 and newer, x64 (Qt 6). The current
-> release is [7.4.6.1](https://github.com/fucksynth/fuckgram/releases/latest)
+> release is [7.4.7](https://github.com/fucksynth/fuckgram/releases/latest)
 > and it updates itself. There are no Linux or macOS builds yet.
 
 ## Download
@@ -42,11 +42,15 @@ Telegram Premium features. On top of that we added plugins.
 
 ### Lua 5.4 plugins
 
-A plugin can hook into 45 places in the client: new and outgoing
-messages; the menus of messages, chats, profiles, the send button and the
-main menu; any settings section; the text shown in chats and the chat list;
-links, replies, reactions, calls, the player, profile rows and screens; and
-raw MTProto requests, responses and updates.
+A plugin can hook into about 90 places in the client: new, outgoing,
+edited, deleted, forwarded and read messages; reactions, polls, bot
+buttons, uploads and downloads; the message field as you type and paste;
+typing, chat reads, stories, archiving, muting and pinning; incoming calls;
+the menus of messages, chats, profiles, the send button and the main menu;
+any settings section; the text shown in chats and the chat list; links,
+the player, the theme, the window, the connection; and raw MTProto
+requests, responses and updates. Plugins can also show the cover of the
+playing track and know where the mouse is.
 
 What a plugin can do:
 
@@ -75,15 +79,19 @@ it on a short leash:
 - Payments, Stars, gifts, logins, sessions, the password, Telegram Passport
   and account deletion always wait for you to press "Allow" when a plugin
   asks for them.
+- Watching your accounts (logins, logouts, switching accounts, sign-ins
+  from other devices) needs a separate permission. The client shows it in
+  red as especially dangerous and doesn't recommend such plugins.
 - If the client crashes while plugins are starting, safe mode is turned on.
 
-Plugins are managed in Settings → Plugins. Each one has a card with its
+Plugins are managed in Settings → Plugins, and the same page opens from
+the side menu and from fuckgram settings. Each one has a card with its
 icon, version and permissions, and from there you can turn it on or off,
 open its settings and journal, share it or delete it. Plugin authors also
 get a developer mode that reloads plugin folders on save.
 
-The plugin catalog shows the verified channel and the official repository,
-plus any channels you add yourself, with categories, search and updates.
+The plugin catalog shows our verified channel plus any channels you add
+yourself, with categories, search and updates.
 You can also just open a `.flua` file in any chat.
 
 ### Other things
@@ -99,8 +107,13 @@ the client shows them. A few of them:
 
 | Plugin | What it does |
 |---|---|
-| Material Player | the music player as a Material 3 card over the window |
+| Material Player | the music player as a Material 3 card over the window, with the track cover |
 | Pixel Cat | a pixel cat of 8 breeds walks around the window; pet it, carry it with the mouse |
+| Snowfall | snow over the window that piles up at the bottom; the mouse knocks it off |
+| Reminders | `/remind 18:30 call mom`, with snooze buttons |
+| Pomodoro | a round focus timer over the window |
+| Text Tools | `/up`, `/mock`, `/flip`, `/spoiler` and neat typography |
+| Dice | `/roll 2d6+3`, `/coin`, `/pick`, `/8ball` |
 | Link Cleaner | strips trackers (`utm_*`, `fbclid`, `si`…) from links you send |
 | Calculator | `2+2*2=` is sent as `2+2*2 = 6` |
 | Exchange Rates | `/cur 100 usd rub` sends the amount at today's rate |
