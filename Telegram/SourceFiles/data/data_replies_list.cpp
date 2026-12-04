@@ -26,6 +26,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/ayu_settings.h"
+#include "ayu/data/messages_storage.h"
 
 
 namespace Data {
@@ -587,7 +588,7 @@ void RepliesList::loadAround(MsgId id) {
 			}
 			_skippedBefore = std::nullopt;
 			_list.clear();
-			if (processMessagesIsEmpty(result)) {
+			if (processMessagesIsEmpty(result, LoadSide::Around)) {
 				_fullCount = _skippedBefore = _skippedAfter = 0;
 			} else if (id) {
 				Assert(!_list.empty());
@@ -640,7 +641,7 @@ void RepliesList::loadBefore() {
 				return;
 			} else if (_list.back() != last) {
 				loadBefore();
-			} else if (processMessagesIsEmpty(result)) {
+			} else if (processMessagesIsEmpty(result, LoadSide::Before)) {
 				_skippedBefore = 0;
 				if (_skippedAfter == 0) {
 					_fullCount = _list.size();
@@ -684,7 +685,7 @@ void RepliesList::loadAfter() {
 				return;
 			} else if (_list.front() != first) {
 				loadAfter();
-			} else if (processMessagesIsEmpty(result)) {
+			} else if (processMessagesIsEmpty(result, LoadSide::After)) {
 				_skippedAfter = 0;
 				if (_skippedBefore == 0) {
 					_fullCount = _list.size();
@@ -702,11 +703,77 @@ void RepliesList::loadAfter() {
 		send);
 }
 
-bool RepliesList::processMessagesIsEmpty(const MTPmessages_Messages &result) {
+std::vector<MsgId> RepliesList::restoreDeleted(
+		QVector<MTPMessage> &list,
+		LoadSide side) {
+	// Saved deleted messages know their forum topic, not a comments thread.
+	if (!_history->peer->isForum()) {
+		return {};
+	}
+	auto oldest = MsgId();
+	auto newest = MsgId();
+	for (const auto &message : list) {
+		const auto id = IdFromMessage(message);
+		if (!IsServerMsgId(id)) {
+			continue;
+		} else if (!oldest || id < oldest) {
+			oldest = id;
+		}
+		if (id > newest) {
+			newest = id;
+		}
+	}
+	const auto topicLast = _owningTopic
+		? _owningTopic->lastKnownServerMessageId()
+		: MsgId();
+	const auto newestIsLast = newest
+		&& topicLast
+		&& (newest >= topicLast);
+	const auto empty = !newest;
+
+	// Exclusive bounds of the part this answer covers, zero for no bound.
+	auto minId = MsgId();
+	auto maxId = MsgId();
+	switch (side) {
+	case LoadSide::Around:
+		minId = empty ? MsgId() : (oldest - 1);
+		maxId = (empty || newestIsLast || _skippedAfter == 0)
+			? MsgId()
+			: (newest + 1);
+		break;
+	case LoadSide::Before:
+		if (_list.empty()) {
+			return {};
+		}
+		minId = empty ? MsgId() : (oldest - 1);
+		maxId = _list.back();
+		break;
+	case LoadSide::After:
+		if (_list.empty()) {
+			return {};
+		}
+		minId = _list.front();
+		maxId = (empty || newestIsLast || list.size() < kMessagesPerPage)
+			? MsgId()
+			: (newest + 1);
+		break;
+	}
+	return AyuMessages::restoreIntoSlice(
+		_history,
+		_rootId,
+		list,
+		minId,
+		maxId,
+		false);
+}
+
+bool RepliesList::processMessagesIsEmpty(
+		const MTPmessages_Messages &result,
+		LoadSide side) {
 	const auto guard = gsl::finally([&] { _listChanges.fire({}); });
 
 	auto &owner = _history->owner();
-	const auto list = result.match([&](
+	auto list = result.match([&](
 			const MTPDmessages_messagesNotModified &) {
 		LOG(("API Error: received messages.messagesNotModified! "
 			"(HistoryWidget::messagesReceived)"));
@@ -738,6 +805,8 @@ bool RepliesList::processMessagesIsEmpty(const MTPmessages_Messages &result) {
 		_history->peer->processTopics(data.vtopics());
 		return data.vcount().v;
 	});
+
+	const auto restoredIds = restoreDeleted(list, side);
 
 	if (list.isEmpty()) {
 		return true;
@@ -772,6 +841,7 @@ bool RepliesList::processMessagesIsEmpty(const MTPmessages_Messages &result) {
 		refreshed.insert(refreshed.end(), _list.begin(), _list.end());
 		_list = std::move(refreshed);
 	}
+	AyuMessages::markRestoredDeleted(_history, restoredIds);
 
 	_fullCount = ReconcileSkippedCounts(
 		_skippedBefore,

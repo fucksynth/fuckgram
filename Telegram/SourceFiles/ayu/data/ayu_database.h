@@ -59,3 +59,65 @@ bool hasPerDialogFilters();
 void moveCurrentDatabase();
 
 }
+
+// Search across all saved deleted messages and edit revisions.
+namespace AyuDatabase {
+
+// Position in a result list ordered by (entityCreateDate desc, fakeId desc).
+// fakeId == 0 means "start from the newest row".
+struct SavedSearchCursor {
+	int date = 0;
+	ID fakeId = 0;
+};
+
+struct SavedSearchFilter {
+	std::string query; // UTF-8, matched case-insensitively, empty matches all
+	ID dialogId = 0; // 0 means all dialogs
+	int minDate = 0; // inclusive lower bound for entityCreateDate, 0 = none
+	int maxDate = 0; // exclusive upper bound for entityCreateDate, 0 = none
+};
+
+struct SavedSearchRow {
+	bool deleted = false; // false means it's an edit revision
+	ID fakeId = 0;
+	ID dialogId = 0;
+	ID topicId = 0;
+	int messageId = 0;
+	ID fromId = 0;
+	int date = 0; // original message date
+	int eventDate = 0; // when it was deleted or edited (entityCreateDate)
+	std::string text;
+};
+
+struct SavedSearchRequest {
+	SavedSearchFilter filter;
+	bool includeDeleted = true;
+	bool includeEdited = true;
+	SavedSearchCursor deletedBefore;
+	SavedSearchCursor editedBefore;
+};
+
+struct SavedSearchPage {
+	std::vector<SavedSearchRow> rows;
+	SavedSearchRequest next; // pass it back to get the following page
+	bool finished = false;
+};
+
+std::vector<SavedSearchRow> searchDeletedMessages(
+	ID userId,
+	const SavedSearchFilter &filter,
+	SavedSearchCursor before,
+	int limit);
+std::vector<SavedSearchRow> searchEditedMessages(
+	ID userId,
+	const SavedSearchFilter &filter,
+	SavedSearchCursor before,
+	int limit);
+
+// Both tables merged, newest first.
+SavedSearchPage searchSavedMessages(
+	ID userId,
+	const SavedSearchRequest &request,
+	int limit);
+
+}

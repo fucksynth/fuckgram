@@ -124,6 +124,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ayu/ui/utils/ayu_profile_values.h"
 #include "ayu/utils/telegram_helpers.h"
 #include "plugins/plugins_hooks.h"
+#include "fuckgram/notes/fuckgram_notes.h"
+#include "fuckgram/notes/fuckgram_notes_ui.h"
 #include "styles/style_ayu_styles.h"
 #include "ui/widgets/tooltip.h"
 #include "ui/text/text_entity.h"
@@ -2054,6 +2056,51 @@ BlockPart DetailsFiller::makeInfo() {
 				return false;
 			});
 		}
+	}
+	// Private note, kept only on this computer. Hidden while empty.
+	if (!_topic) {
+		const auto peer = _peer;
+		const auto noteLine = addInfoLine(
+			Fuckgram::Notes::LabelValue(),
+			Fuckgram::Notes::TextValue(
+				peer
+			) | rpl::map([](const QString &text) {
+				return TextWithEntities::Simple(text);
+			}),
+			st::infoLabeled,
+			st::infoProfileLabeledPadding,
+			st::popupMenuWithIcons);
+		const auto editNote = [=] {
+			Fuckgram::Notes::ShowEditBox(controller, peer);
+		};
+		noteLine.text->setContextMenuHook([=, raw = noteLine.text](
+				Ui::FlatLabel::ContextMenuRequest request) {
+			raw->fillContextMenu(request);
+			const auto addAction = Ui::Menu::CreateAddActionCallback(
+				request.menu);
+			addAction({
+				.text = tr::fg_note_edit(tr::now),
+				.handler = editNote,
+				.icon = &st::menuIconEdit,
+			});
+			addAction({
+				.text = tr::fg_note_delete(tr::now),
+				.handler = [=] {
+					Fuckgram::Notes::ShowDeleteBox(controller, peer);
+				},
+				.icon = &st::menuIconDelete,
+				.isAttention = true,
+			});
+		});
+		const auto noteEdit = Ui::CreateChild<Ui::IconButton>(
+			noteLine.text->parentWidget(),
+			st::infoProfileLabeledButtonQr);
+		noteEdit->setIconOverride(&st::menuIconEdit, &st::menuIconEdit);
+		noteEdit->setAccessibleName(tr::fg_note_edit(tr::now));
+		const auto noteSkip = st::infoProfileLabeledButtonQrRightSkip;
+		fitLabelToButton(noteEdit, noteLine.text, noteSkip);
+		fitLabelToButton(noteEdit, noteLine.subtext, noteSkip);
+		noteEdit->setClickedCallback(editNote);
 	}
 	// PLUGIN-HOOK: profile_rows
 	for (auto &row : Plugins::ProfileRows(_peer)) {

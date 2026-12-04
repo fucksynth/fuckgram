@@ -94,7 +94,17 @@ private:
 	void injectRootDivider(
 		not_null<HistoryItem*> root,
 		not_null<MessagesSlice*> slice);
-	bool processMessagesIsEmpty(const MTPmessages_Messages &result);
+	enum class LoadSide {
+		Around,
+		Before,
+		After,
+	};
+	bool processMessagesIsEmpty(
+		const MTPmessages_Messages &result,
+		LoadSide side);
+	[[nodiscard]] std::vector<MsgId> restoreDeleted(
+		QVector<MTPMessage> &list,
+		LoadSide side);
 	void loadAround(MsgId id);
 	void loadBefore();
 	void loadAfter();

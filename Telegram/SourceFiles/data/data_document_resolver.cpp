@@ -41,6 +41,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/ui/boxes/plugin_info_box.h"
+#include "fuckgram/backup/fuckgram_backup.h"
 #include <QtCore/QFile>
 
 
@@ -337,6 +338,13 @@ void ResolveDocument(
 			return;
 		}
 		const auto path = document->filepath(true);
+		// A fuckgram backup opens the restore box, not another program.
+		if (controller
+			&& !path.isEmpty()
+			&& Fuckgram::Backup::IsBackupFile(path)) {
+			Fuckgram::Backup::OfferRestore(controller, path);
+			return;
+		}
 		// PLUGIN-HOOK: client_event_open_file
 		if (!path.isEmpty()
 			&& Plugins::InterceptClientEvent({

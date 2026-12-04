@@ -124,6 +124,8 @@ struct Labeled {
 		separator,
 		{ C::ShowAdminLog, tr::lng_shortcuts_admin_log() },
 		separator,
+		{ C::CommandPalette, tr::fg_command_palette() },
+		separator,
 		{ C::MediaViewerFullscreen, tr::lng_shortcuts_media_fullscreen() },
 		separator,
 		{ C::MediaPlay, tr::lng_shortcuts_media_play() },

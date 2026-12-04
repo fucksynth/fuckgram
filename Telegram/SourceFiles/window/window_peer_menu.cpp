@@ -152,6 +152,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ayu/features/forward/ayu_forward.h"
 
 #include "plugins/plugins_hooks.h"
+#include "fuckgram/notes/fuckgram_notes_ui.h"
 
 
 namespace Window {
@@ -1982,6 +1983,9 @@ void Filler::fillContextMenuActions() {
 	addToggleUnreadMark();
 	addToggleTopicClosed();
 	addToggleFolder();
+	if (_peer && !_topic) {
+		Fuckgram::Notes::FillPeerMenu(_controller, _peer, _addAction);
+	}
 	if (const auto user = _peer->asUser()) {
 		if (!user->isContact()) {
 			addBlockUser();
@@ -2000,6 +2004,9 @@ void Filler::fillHistoryActions() {
 	AyuUi::AddAyuGramActions(_peer, _thread, _controller, _addAction);
 	addCreateTopic();
 	addInfo();
+	if (_peer && !_topic) {
+		Fuckgram::Notes::FillPeerMenu(_controller, _peer, _addAction);
+	}
 	AyuUi::AddJumpToBeginningAction(_peer, _thread, _controller, _addAction);
 	AyuUi::AddOpenChannelAction(_peer, _controller, _addAction);
 	addViewAsTopics();
@@ -2044,6 +2051,9 @@ void Filler::fillProfileActions() {
 	addNewContact();
 	addShareContact();
 	addEditContact();
+	if (_peer && !_topic) {
+		Fuckgram::Notes::FillPeerMenu(_controller, _peer, _addAction);
+	}
 	addBotToGroup();
 	addNewMembers();
 	addSendGift();

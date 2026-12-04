@@ -120,6 +120,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ayu/ayu_settings.h"
 #include "ayu/features/streamer_mode/streamer_mode.h"
 #include "fuckgram/fuckgram_updater.h"
+#include "fuckgram/command_palette/command_palette.h"
 #include "plugins/plugins_hooks.h"
 #include "plugins/runtime/flua_runtime.h"
 
@@ -509,6 +510,7 @@ void Application::run() {
 	Plugins::Flua::Start();
 	Plugins::NotifyAppState(Plugins::AppState::Started);
 	Fuckgram::StartUpdater();
+	Fuckgram::CommandPalette::Start(_lifetime);
 	appDeactivatedValue(
 	) | rpl::on_next([](bool deactivated) {
 		Plugins::NotifyAppState(deactivated
@@ -775,6 +777,8 @@ bool Application::eventFilter(QObject *object, QEvent *e) {
 			return true;
 		} else if (HandleKeysLegendHotkey(this, object, event)) {
 			return true;
+		} else if (Fuckgram::CommandPalette::FilterKeyPress(event)) {
+			return true;
 		}
 	} break;
 	case QEvent::MouseButtonPress:
@@ -795,6 +799,11 @@ bool Application::eventFilter(QObject *object, QEvent *e) {
 		// because it not only does an action on the shortcut activation,
 		// but also keeps the UI visible until you release the Ctrl key.
 		Shortcuts::HandlePossibleChatSwitch(static_cast<QKeyEvent*>(e));
+
+		// Ctrl+K in a text field goes to the field as a key press,
+		// FilterKeyPress() above decides between a link and the palette.
+		Fuckgram::CommandPalette::FilterShortcutOverride(
+			static_cast<QKeyEvent*>(e));
 
 		// Handle all the shortcut management manually.
 		return true;

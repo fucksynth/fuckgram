@@ -9907,3 +9907,40 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "fg_plugins_install_failed" = "Could not copy the plugin file.";
 "fg_plugins_bad_package" = "Not a plugin:";
 "fg_plugins_dev_folder" = "A development folder with this plugin id is already loaded.";
+
+"fg_command_palette" = "Command palette";
+"fg_command_palette_placeholder" = "Commands and chats";
+"fg_command_palette_empty" = "Nothing found";
+"fg_command_palette_fuckgram" = "fuckgram settings";
+"fg_command_palette_catalog" = "Plugin catalog";
+"fg_command_palette_switch_account" = "Switch to {name}";
+"fg_command_palette_account" = "Account";
+"fg_command_palette_chat" = "Chat";
+"fg_command_palette_plugin" = "Plugin: {name}";
+"fg_command_palette_on" = "on";
+"fg_command_palette_off" = "off";
+
+"fg_saved_search" = "Search saved history";
+"fg_saved_search_placeholder" = "Search deleted and edited messages";
+"fg_saved_search_all" = "All";
+"fg_saved_search_deleted" = "Deleted";
+"fg_saved_search_edited" = "Edited";
+"fg_saved_search_any_time" = "Any time";
+"fg_saved_search_today" = "Today";
+"fg_saved_search_week" = "Week";
+"fg_saved_search_month" = "Month";
+"fg_saved_search_only_chat" = "Only in {chat}";
+"fg_saved_search_loading" = "Searching...";
+"fg_saved_search_empty" = "Nothing found.";
+"fg_saved_search_unknown_chat" = "Unknown chat";
+"fg_saved_search_chat_unavailable" = "This chat is not loaded yet. Open it once and try again.";
+"fg_saved_search_tag_deleted" = "deleted";
+"fg_saved_search_tag_edited" = "edited";
+
+"fg_note_label" = "Private note";
+"fg_note_add" = "Add note";
+"fg_note_edit" = "Edit note";
+"fg_note_delete" = "Delete note";
+"fg_note_delete_sure" = "Delete this note? It can't be restored.";
+"fg_note_placeholder" = "Note";
+"fg_note_about" = "A note about {name}. Only you can see it: it is kept on this computer and never sent anywhere.";

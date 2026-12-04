@@ -1,0 +1,325 @@
+name: Linux
+
+# Based on the Linux job of telegramdesktop/tdesktop (the old linux.yml and
+# private-ci.yml): the libraries are built once into a Rocky Linux 8 docker
+# image (Telegram/build/docker/centos_env), the client is built inside it.
+# The binary needs only glibc 2.28+ and runs on almost any distribution.
+#
+# Two jobs, each with its own 6 hours: "libs" makes the image and keeps it
+# in the cache (only when Telegram/build/docker/centos_env changes, a cold
+# build takes 3-5 hours), "linux" loads it and builds the client with
+# ccache. Pushes build Debug (no debug info, only to see that it compiles
+# and starts), the "release" branch builds Release, like win.yml.
+#
+# A version for users: run this workflow on "release" with the same
+# release_version as the Windows one. The Windows workflow makes the draft;
+# this one waits for that draft and adds the Linux archive to it.
+
+on:
+  push:
+    # Branches only: tags (made with releases) do not build anything.
+    branches: ['**']
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+      - 'changelog.txt'
+      - 'LEGAL'
+      - 'LICENSE'
+      - '.github/**'
+      - '!.github/workflows/linux.yml'
+      - 'snap/**'
+      - 'Telegram/Resources/uwp/**'
+      - 'Telegram/Resources/winrc/**'
+      - 'Telegram/SourceFiles/platform/win/**'
+      - 'Telegram/SourceFiles/platform/mac/**'
+      - 'Telegram/Telegram/**'
+      - 'Telegram/build/prepare/**'
+      - 'Telegram/configure.bat'
+      - 'Telegram/Telegram.plist'
+      # Not part of the client build.
+      - 'examples/**'
+      - 'tools/**'
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'Build type'
+        type: choice
+        options: [Debug, Release]
+        default: Debug
+      release_version:
+        description: 'The version of the Windows draft to add the Linux build to, e.g. 7.4.8 (on "release" only, builds Release); empty: just build'
+        type: string
+        default: ''
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  IMAGE_TAG: fuckgram:centos_env
+  # The image is made without debug libraries and without LTO: one image
+  # serves the Debug and the Release builds of the client.
+  IMAGE_ARGS: 'DEBUG= LTO='
+
+jobs:
+  libs:
+    name: Linux libraries
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+
+    steps:
+      # The image is built from its own folder only: no submodules needed.
+      - name: Clone.
+        uses: actions/checkout@v7
+
+      - name: Cache key.
+        id: key
+        run: |
+          HASH="$( (find Telegram/build/docker/centos_env -type f -print0 \
+            | sort -z | xargs -0 sha256sum; echo "$IMAGE_ARGS") \
+            | sha256sum | awk '{ print $1 }')"
+          echo "key=Linux-x64-image-$HASH" >> "$GITHUB_OUTPUT"
+
+      - name: Look for the image.
+        id: image
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/image.tar
+          key: ${{ steps.key.outputs.key }}
+          lookup-only: true
+
+      - name: Generate the Dockerfile.
+        if: steps.image.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-jinja2
+          cd Telegram/build/docker/centos_env
+          DOCKERFILE="$(env $IMAGE_ARGS python3 gen_dockerfile.py)"
+          echo "$DOCKERFILE" > Dockerfile
+          rm -rf __pycache__
+
+      # Pinned to a commit: third-party action in a repo with secrets.
+      - name: Free up some disk space.
+        if: steps.image.outputs.cache-hit != 'true'
+        uses: jlumbroso/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6
+        with:
+          preinstalled-runtimes: true
+          large-packages: false
+
+      - name: Set up Docker Buildx.
+        if: steps.image.outputs.cache-hit != 'true'
+        uses: docker/setup-buildx-action@v4
+
+      - name: Libraries.
+        if: steps.image.outputs.cache-hit != 'true'
+        uses: docker/build-push-action@v7
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: false
+          DOCKER_BUILD_SUMMARY: false
+        with:
+          context: Telegram/build/docker/centos_env
+          load: true
+          tags: ${{ env.IMAGE_TAG }}
+
+      - name: Save the image.
+        if: steps.image.outputs.cache-hit != 'true'
+        run: |
+          docker save -o "$RUNNER_TEMP/image.tar" "$IMAGE_TAG"
+          ls -lh "$RUNNER_TEMP/image.tar"
+
+      - name: Cache the image.
+        if: steps.image.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/image.tar
+          key: ${{ steps.key.outputs.key }}
+
+  linux:
+    name: Linux x64
+    needs: libs
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+
+    # The same choice as in win.yml.
+    env:
+      BUILD_TYPE: ${{ (inputs.release_version && 'Release') || inputs.build_type || (github.ref == 'refs/heads/release' && 'Release') || 'Debug' }}
+
+    steps:
+      # Pinned to a commit: third-party action in a repo with secrets.
+      - name: Free up some disk space.
+        uses: jlumbroso/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6
+        with:
+          preinstalled-runtimes: true
+          large-packages: false
+
+      - name: Clone.
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Restore the image.
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/image.tar
+          key: ${{ needs.libs.outputs.key }}
+          fail-on-cache-miss: true
+
+      - name: Load the image.
+        run: |
+          docker load -i "$RUNNER_TEMP/image.tar"
+          rm -f "$RUNNER_TEMP/image.tar"
+          df -h / | tail -n 1
+
+      - name: Read configuration.
+        env:
+          API_ID: ${{ secrets.TDESKTOP_API_ID }}
+          API_HASH: ${{ secrets.TDESKTOP_API_HASH }}
+        run: |
+          if [ -n "$API_ID" ] && [ -n "$API_HASH" ]; then
+            echo "Using API credentials from repository secrets."
+          elif [ "$BUILD_TYPE" = "Release" ]; then
+            # A Release build goes to users: never with the test API.
+            echo "::error::TDESKTOP_API_ID / TDESKTOP_API_HASH secrets are not set: a Release build needs them."
+            exit 1
+          else
+            echo "::warning::TDESKTOP_API_ID / TDESKTOP_API_HASH secrets are not set, building with test API."
+          fi
+
+      # Objects of earlier builds: only what changed compiles again.
+      - name: Restore ccache.
+        id: ccache
+        uses: actions/cache/restore@v6
+        with:
+          path: .ccache
+          key: Linux-x64-ccache-${{ env.BUILD_TYPE }}-${{ needs.libs.outputs.key }}-${{ github.sha }}
+          restore-keys: Linux-x64-ccache-${{ env.BUILD_TYPE }}-${{ needs.libs.outputs.key }}-
+
+      # The image turns ccache off (CCACHE_DISABLE): it is turned on here
+      # for this build only. -fpch-preprocess and the sloppiness let ccache
+      # work with the precompiled headers. KEEP_GOING shows all the errors
+      # of one run. The binary is stripped: debug info is not needed here.
+      - name: Build.
+        id: build
+        env:
+          API_ID: ${{ secrets.TDESKTOP_API_ID }}
+          API_HASH: ${{ secrets.TDESKTOP_API_HASH }}
+        run: |
+          if [ -n "$API_ID" ] && [ -n "$API_HASH" ]; then
+            API=(-D "TDESKTOP_API_ID=$API_ID" -D "TDESKTOP_API_HASH=$API_HASH")
+          else
+            API=(-D TDESKTOP_API_TEST=ON)
+          fi
+          mkdir -p .ccache
+
+          docker run --rm \
+            -u "$(id -u)" \
+            -v "$PWD:/usr/src/tdesktop" \
+            "$IMAGE_TAG" \
+            env -u CCACHE_DISABLE \
+              CONFIG="$BUILD_TYPE" \
+              KEEP_GOING=1 \
+              CCACHE_DIR=/usr/src/tdesktop/.ccache \
+              CCACHE_BASEDIR=/usr/src/tdesktop \
+              CCACHE_COMPRESS=1 \
+              CCACHE_MAXSIZE=3G \
+              CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime \
+            bash -c 'ccache -z > /dev/null; "$@"; code=$?; ccache -s; exit $code' build \
+            /usr/src/tdesktop/Telegram/build/docker/centos_env/build.sh \
+            "${API[@]}" \
+            -D CMAKE_CONFIGURATION_TYPES="$BUILD_TYPE" \
+            -D CMAKE_C_COMPILER_LAUNCHER=ccache \
+            -D CMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -D CMAKE_C_FLAGS="-fpch-preprocess" \
+            -D CMAKE_CXX_FLAGS="-fpch-preprocess" \
+            -D CMAKE_C_FLAGS_DEBUG="-O0 -g0 -U_FORTIFY_SOURCE" \
+            -D CMAKE_CXX_FLAGS_DEBUG="-O0 -g0 -U_FORTIFY_SOURCE" \
+            -D CMAKE_EXE_LINKER_FLAGS="-s" \
+            -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON \
+            -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON
+
+      # Also after a failed build: what compiled is not compiled again.
+      - name: Save ccache.
+        if: always() && (steps.build.outcome == 'success' || steps.build.outcome == 'failure')
+        uses: actions/cache/save@v6
+        with:
+          path: .ccache
+          key: Linux-x64-ccache-${{ env.BUILD_TYPE }}-${{ needs.libs.outputs.key }}-${{ github.sha }}
+
+      - name: Collect artifact.
+        run: |
+          BIN="$(find out -maxdepth 3 -type f -name fuckgram -perm -u+x | head -n 1)"
+          if [ -z "$BIN" ]; then
+            echo "::error::The fuckgram binary is not in out/."
+            exit 1
+          fi
+          echo "Built: $BIN, $(stat -c %s "$BIN") bytes."
+          mkdir artifact
+          tar -C "$(dirname "$BIN")" -czf artifact/fuckgram-linux-x64.tar.gz fuckgram
+
+      - uses: actions/upload-artifact@v7
+        name: Upload artifact.
+        with:
+          name: fuckgram-linux-x64-${{ env.BUILD_TYPE }}-${{ github.sha }}
+          path: artifact/
+          retention-days: 2
+
+  # The Linux archive of a version goes to the draft the Windows workflow
+  # makes (docs/releasing.md). That workflow deletes and makes the draft
+  # again, so this job does not create one: it waits for the draft of this
+  # commit and adds the archive. If the Windows draft is made again later
+  # (a second run), re-run this job.
+  attach:
+    name: Add to the draft release
+    needs: linux
+    if: github.ref == 'refs/heads/release' && inputs.release_version
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/download-artifact@v8
+        name: Download the build.
+        with:
+          name: fuckgram-linux-x64-Release-${{ github.sha }}
+          path: artifact
+
+      - name: Wait for the draft and attach.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.release_version }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$VERSION" =~ ^[0-9A-Za-z._-]+$ ]]; then
+            echo "Bad version: $VERSION"
+            exit 1
+          fi
+          NAME="fuckgram-v$VERSION-linux-x64.tar.gz"
+          cp artifact/fuckgram-linux-x64.tar.gz "$NAME"
+
+          # Up to 5.5 hours: the Windows Release build may still be going.
+          for i in $(seq 1 330); do
+            INFO="$(gh release view "$VERSION" --json isDraft,targetCommitish \
+              --jq '"\(.isDraft) \(.targetCommitish)"' 2>/dev/null || true)"
+            if [ "$INFO" = "true $GITHUB_SHA" ]; then
+              gh release upload "$VERSION" "$NAME" --clobber
+              echo "Added $NAME to the draft $VERSION."
+              exit 0
+            elif [ "${INFO%% *}" = "false" ]; then
+              echo "$VERSION is published already: add $NAME by hand if needed."
+              exit 1
+            fi
+            if [ $((i % 10)) -eq 1 ]; then
+              echo "Waiting for the Windows draft of $VERSION at $GITHUB_SHA (now: ${INFO:-none})."
+            fi
+            sleep 60
+          done
+          echo "No draft $VERSION of this commit: run the Windows workflow with the same version."
+          exit 1

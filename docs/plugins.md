@@ -136,6 +136,7 @@ Settings → Plugins → Plugin engine:
 | `plugin.on("profile.rows", fn(peer))` | `ui` | return `{ { label = ..., value = ... }, ... }` to add rows to a profile |
 | `plugin.on(event, fn(e), chats)` | see [More events](#more-events) | messages, calls, typing, reads, the window, accounts and more; `chats` is optional |
 | `plugin.menu(place, text, fn(ctx))`, `plugin.menu{...}` | `ui` | menu item or settings row, see [Pages, menus and drawing](#pages-menus-and-drawing); returns an id for `plugin.menu_remove(id)` |
+| `plugin.command{ id, text, icon, keywords, on_click }` | `ui` | a command in the command palette (Ctrl+K), see [Commands in the palette](#commands-in-the-palette); returns an id for `plugin.command_remove(id)` |
 | `plugin.settings.page(builder)` | `ui` | the plugin's settings page (a gear on its card), see below |
 | `plugin.settings.get(key, default)`, `.set(key, value)` | `storage` | small values kept between runs |
 | `plugin.resource(path)` | — | bytes of `resources/<path>` from the package, `nil` if there is none; read-only |
@@ -321,6 +322,34 @@ Settings sections: `main`, `account`, `notifications`, `privacy`, `chats`,
 `folders`, `advanced`, `calls`, `sessions`, `blocked`, `shortcuts`,
 `fuckgram`, `fuckgram.ghost`, `fuckgram.filters`, `fuckgram.general`,
 `fuckgram.appearance`, `fuckgram.chats`, `fuckgram.other`, `plugins`.
+
+#### Commands in the palette
+
+The command palette opens with Ctrl+K (Ctrl+Shift+K works everywhere, also
+in the message field, where Ctrl+K with selected text still makes a link).
+It lists the client's own commands, chats and the commands of plugins:
+
+```lua
+plugin.command{
+  id = "weather.now",          -- optional; the same id again replaces it
+  text = plugin.t("cmd.now"),  -- what the palette shows
+  icon = "search",             -- optional, one of the icon names
+  keywords = { "weather", "погода" },
+  on_click = function(ctx)
+    tg.toast("Sunny")
+  end,
+}
+```
+
+The palette shows the plugin's name under the text and finds the command
+by its text, the keywords and the plugin's name. The text is in one
+language only, so put words of both languages into `keywords` if the
+plugin has translations. `ctx.peer` is the chat that is open, if any.
+`on_click` has the same 1 s limit as menu clicks.
+
+`plugin.command` returns an id for `plugin.command_remove(id)`
+(`plugin.menu_remove` takes it too). The commands go away when the plugin
+stops, there is nothing to clean up.
 
 #### Canvas and overlays
 
@@ -570,7 +599,8 @@ The sandbox has `string` (no `dump`), `table`, `math`, `utf8`, `coroutine` and
 `load` / `loadfile` / `dofile`, no `debug`, no `rawget` / `rawset`, no `__gc`
 metamethods (finalizers can't be time-limited), and only text Lua is accepted,
 never bytecode. A call that runs too long is stopped
-(50 ms for the send filter, 200 ms for events, 1 s for menu clicks, 2 s at
+(50 ms for the send filter, 200 ms for events, 1 s for menu clicks and
+palette commands, 2 s at
 start), a plugin is limited to 64 MB, and after 5 errors it is stopped.
 
 ## Design
@@ -643,6 +673,7 @@ Everything between the client and the runtime goes through
 | Menus | `peer_menu_*` | items in the chat and profile menus |
 | | `message_menu_*` | items in the message context menu |
 | | `main_menu` | items in the main (drawer) menu |
+| | `command_palette` | commands in the command palette (Ctrl+K) |
 | Input | `compose_field_*` | read and replace the text being typed |
 | Server | `outgoing_request` | cancel or replace any outgoing MTProto request (by TL constructor); a cancelled request fails with `CLIENT_PLUGIN_CANCELLED` |
 | | `incoming_response` | replace the server reply to a request (also an error) |

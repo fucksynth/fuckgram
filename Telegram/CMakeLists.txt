@@ -2049,9 +2049,21 @@ PRIVATE
     plugins/ui/plugins_pages.cpp
     plugins/ui/plugins_pages.h
     plugins/ui/plugins_ui.h
+    fuckgram/backup/fuckgram_backup.cpp
+    fuckgram/backup/fuckgram_backup.h
+    fuckgram/command_palette/command_palette.cpp
+    fuckgram/command_palette/command_palette.h
+    fuckgram/command_palette/command_palette_box.cpp
+    fuckgram/command_palette/command_palette_box.h
     fuckgram/fuckgram_build.h
     fuckgram/fuckgram_updater.cpp
     fuckgram/fuckgram_updater.h
+    fuckgram/notes/fuckgram_notes.cpp
+    fuckgram/notes/fuckgram_notes.h
+    fuckgram/notes/fuckgram_notes_ui.cpp
+    fuckgram/notes/fuckgram_notes_ui.h
+    fuckgram/saved_search/saved_search_box.cpp
+    fuckgram/saved_search/saved_search_box.h
     platform/linux/file_utilities_linux.cpp
     platform/linux/file_utilities_linux.h
     platform/linux/launcher_linux.cpp

@@ -147,6 +147,8 @@ const ApiEntry kApi[] = {
 	{ "tg.player.seek", ApiType::Function, kPermPlayer },
 	{ "tg.player.cover", ApiType::Function, kPermPlayer },
 	{ "tg.ui.cursor", ApiType::Function, kPermUi },
+	{ "plugin.command", ApiType::Function, kPermUi },
+	{ "plugin.command_remove", ApiType::Function, kPermUi },
 };
 
 struct EventEntry {

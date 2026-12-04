@@ -155,6 +155,7 @@ struct ComposeEntry {
 	case Hook::Updates: return "updates";
 	case Hook::SendMenu: return "send_menu";
 	case Hook::SettingsSection: return "settings_section";
+	case Hook::Commands: return "commands";
 	case Hook::Count: break;
 	}
 	return "unknown";
@@ -533,6 +534,21 @@ void FillSettingsSection(
 	}
 	const auto guard = InFlight(Hook::SettingsSection);
 	CurrentSink->settingsSection(section, container, controller);
+}
+
+std::vector<PaletteCommand> PaletteCommands() {
+	if (!Ready(Hook::Commands)) {
+		return {};
+	}
+	auto items = std::vector<PaletteCommand>();
+	{
+		const auto guard = InFlight(Hook::Commands);
+		CurrentSink->paletteCommands(items);
+	}
+	std::erase_if(items, [](const PaletteCommand &item) {
+		return item.text.isEmpty() || !item.handler;
+	});
+	return items;
 }
 
 std::vector<MenuItem> MainMenuItems() {

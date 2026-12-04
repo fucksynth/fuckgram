@@ -142,6 +142,7 @@ public:
 		const QString &text) override;
 	void mainMenu(std::vector<MenuItem> &items) override;
 	void sendMenu(PeerData *peer, std::vector<MenuItem> &items) override;
+	void paletteCommands(std::vector<PaletteCommand> &items) override;
 	void settingsSection(
 		const QString &section,
 		not_null<Ui::VerticalLayout*> container,

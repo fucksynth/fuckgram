@@ -733,6 +733,10 @@ void processMessageDelete(not_null<HistoryItem*> item) {
 		if (item->ttlDestroyAt() > 0) {
 			item->applyTTL(0);
 		}
+		if (item->isDeleted()) {
+			// Already marked and saved, for example restored after a restart.
+			return;
+		}
 		item->setDeleted();
 		AyuMessages::addDeletedMessage(item);
 	}

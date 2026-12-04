@@ -628,3 +628,272 @@ bool hasPerDialogFilters() {
 }
 
 }
+
+// Search across all saved deleted messages and edit revisions.
+namespace {
+
+// SQLite LIKE folds case only for ASCII letters, so queries with other
+// characters are matched by this function which uses Qt case folding.
+struct SavedSearchMatchFunction {
+	int operator()(const std::string &text, const std::string &needle) const {
+		if (needle.empty()) {
+			return 1;
+		} else if (text.empty()) {
+			return 0;
+		}
+		return QString::fromStdString(text).contains(
+			QString::fromStdString(needle),
+			Qt::CaseInsensitive) ? 1 : 0;
+	}
+
+	static const char *name() {
+		return "FG_SAVED_SEARCH_MATCH";
+	}
+};
+
+bool savedSearchFunctionRegistered = false;
+
+// Must be called with databaseMutex locked.
+void ensureSavedSearchFunction() {
+	if (savedSearchFunctionRegistered) {
+		return;
+	}
+	// Even if registering on the current connection fails, sqlite_orm keeps
+	// the function and registers it again on the next connection open.
+	savedSearchFunctionRegistered = true;
+	try {
+		storage.create_scalar_function<SavedSearchMatchFunction>();
+	} catch (const std::exception &ex) {
+		LOG(("Failed to register saved search function: %1").arg(ex.what()));
+	}
+}
+
+[[nodiscard]] bool isAsciiOnly(const std::string &value) {
+	for (const auto c : value) {
+		if (static_cast<unsigned char>(c) >= 0x80) {
+			return false;
+		}
+	}
+	return true;
+}
+
+[[nodiscard]] std::string escapeLikePattern(const std::string &value) {
+	std::string result;
+	result.reserve(value.size() + 2);
+	result += '%';
+	for (const auto c : value) {
+		if (c == '%' || c == '_' || c == '\\') {
+			result += '\\';
+		}
+		result += c;
+	}
+	result += '%';
+	return result;
+}
+
+template <typename T>
+std::vector<AyuDatabase::SavedSearchRow> searchSavedTable(
+		ID userId,
+		const AyuDatabase::SavedSearchFilter &filter,
+		AyuDatabase::SavedSearchCursor before,
+		int count,
+		bool deleted) {
+	using Row = AyuDatabase::SavedSearchRow;
+
+	if (count <= 0) {
+		return {};
+	}
+	const auto dialogId = filter.dialogId;
+	const auto minDate = filter.minDate;
+	const auto maxDate = filter.maxDate;
+	const auto beforeDate = before.date;
+	const auto beforeFakeId = before.fakeId;
+
+	std::lock_guard lock(databaseMutex);
+	try {
+		const auto run = [&](auto matchCondition) {
+			return storage.select(
+				columns(
+					column<T>(&T::fakeId),
+					column<T>(&T::dialogId),
+					column<T>(&T::topicId),
+					column<T>(&T::messageId),
+					column<T>(&T::fromId),
+					column<T>(&T::date),
+					column<T>(&T::entityCreateDate),
+					column<T>(&T::text)),
+				where(
+					column<T>(&T::userId) == userId and
+					(column<T>(&T::dialogId) == dialogId or dialogId == 0) and
+					(column<T>(&T::entityCreateDate) >= minDate or minDate == 0) and
+					(column<T>(&T::entityCreateDate) < maxDate or maxDate == 0) and
+					(column<T>(&T::entityCreateDate) < beforeDate or
+						(column<T>(&T::entityCreateDate) == beforeDate and
+							column<T>(&T::fakeId) < beforeFakeId) or
+						beforeFakeId == 0) and
+					matchCondition),
+				multi_order_by(
+					order_by(column<T>(&T::entityCreateDate)).desc(),
+					order_by(column<T>(&T::fakeId)).desc()),
+				limit(count));
+		};
+
+		const auto useLike = isAsciiOnly(filter.query);
+		if (!useLike) {
+			ensureSavedSearchFunction();
+		}
+		const auto rows = useLike
+			? run(like(
+				column<T>(&T::text),
+				escapeLikePattern(filter.query),
+				"\\"))
+			: run(is_equal(
+				sqlite_orm::func<SavedSearchMatchFunction>(
+					column<T>(&T::text),
+					filter.query),
+				1));
+
+		auto result = std::vector<Row>();
+		result.reserve(rows.size());
+		for (const auto &row : rows) {
+			auto entry = Row();
+			entry.deleted = deleted;
+			entry.fakeId = std::get<0>(row);
+			entry.dialogId = std::get<1>(row);
+			entry.topicId = std::get<2>(row);
+			entry.messageId = std::get<3>(row);
+			entry.fromId = std::get<4>(row);
+			entry.date = std::get<5>(row);
+			entry.eventDate = std::get<6>(row);
+			entry.text = std::get<7>(row);
+			result.push_back(std::move(entry));
+		}
+		return result;
+	} catch (const std::exception &ex) {
+		LOG(("Failed to search saved messages: %1").arg(ex.what()));
+		return {};
+	}
+}
+
+[[nodiscard]] bool savedSearchNewer(
+		const AyuDatabase::SavedSearchRow &a,
+		const AyuDatabase::SavedSearchRow &b) {
+	return (a.eventDate != b.eventDate)
+		? (a.eventDate > b.eventDate)
+		: (a.fakeId > b.fakeId);
+}
+
+} // namespace
+
+namespace AyuDatabase {
+
+std::vector<SavedSearchRow> searchDeletedMessages(
+		ID userId,
+		const SavedSearchFilter &filter,
+		SavedSearchCursor before,
+		int count) {
+	return searchSavedTable<DeletedMessage>(
+		userId,
+		filter,
+		before,
+		count,
+		true);
+}
+
+std::vector<SavedSearchRow> searchEditedMessages(
+		ID userId,
+		const SavedSearchFilter &filter,
+		SavedSearchCursor before,
+		int count) {
+	return searchSavedTable<EditedMessage>(
+		userId,
+		filter,
+		before,
+		count,
+		false);
+}
+
+SavedSearchPage searchSavedMessages(
+		ID userId,
+		const SavedSearchRequest &request,
+		int count) {
+	auto page = SavedSearchPage();
+	page.next = request;
+	if (count <= 0) {
+		page.finished = !request.includeDeleted && !request.includeEdited;
+		return page;
+	}
+
+	// Take up to `count` rows from each table and merge them. Every table
+	// keeps its own cursor, so rows not taken now come in the next page.
+	auto deleted = request.includeDeleted
+		? searchDeletedMessages(
+			userId,
+			request.filter,
+			request.deletedBefore,
+			count)
+		: std::vector<SavedSearchRow>();
+	auto edited = request.includeEdited
+		? searchEditedMessages(
+			userId,
+			request.filter,
+			request.editedBefore,
+			count)
+		: std::vector<SavedSearchRow>();
+
+	auto deletedTaken = size_t(0);
+	auto editedTaken = size_t(0);
+	page.rows.reserve(std::min(deleted.size() + edited.size(), size_t(count)));
+	while (page.rows.size() < size_t(count)) {
+		const auto hasDeleted = (deletedTaken < deleted.size());
+		const auto hasEdited = (editedTaken < edited.size());
+		if (!hasDeleted && !hasEdited) {
+			break;
+		}
+		const auto takeDeleted = hasDeleted
+			&& (!hasEdited
+				|| !savedSearchNewer(
+					edited[editedTaken],
+					deleted[deletedTaken]));
+		if (takeDeleted) {
+			page.rows.push_back(std::move(deleted[deletedTaken++]));
+		} else {
+			page.rows.push_back(std::move(edited[editedTaken++]));
+		}
+	}
+
+	const auto advance = [](
+			bool &include,
+			SavedSearchCursor &cursor,
+			const std::vector<SavedSearchRow> &fetched,
+			size_t taken,
+			int requested) {
+		if (!include) {
+			return;
+		}
+		if (taken > 0) {
+			const auto &last = fetched[taken - 1];
+			cursor = SavedSearchCursor{ last.eventDate, last.fakeId };
+		}
+		if (taken == fetched.size() && fetched.size() < size_t(requested)) {
+			// This table has nothing more to give.
+			include = false;
+		}
+	};
+	advance(
+		page.next.includeDeleted,
+		page.next.deletedBefore,
+		deleted,
+		deletedTaken,
+		count);
+	advance(
+		page.next.includeEdited,
+		page.next.editedBefore,
+		edited,
+		editedTaken,
+		count);
+	page.finished = !page.next.includeDeleted && !page.next.includeEdited;
+	return page;
+}
+
+}

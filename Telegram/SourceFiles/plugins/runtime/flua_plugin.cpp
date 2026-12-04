@@ -818,6 +818,8 @@ void Plugin::registerApi() {
 	set("t", &Plugin::ApiTranslate);
 	set("menu", &Plugin::ApiMenu);
 	set("menu_remove", &Plugin::ApiMenuRemove);
+	set("command", &Plugin::ApiCommand);
+	set("command_remove", &Plugin::ApiMenuRemove);
 	lua_newtable(_lua);
 	set("get", &Plugin::ApiSettingsGet);
 	set("set", &Plugin::ApiSettingsSet);
@@ -3113,6 +3115,74 @@ int Plugin::ApiMenuRemove(lua_State *L) {
 		host->refreshHooks();
 	});
 	lua_pushboolean(L, 1);
+	return 1;
+}
+
+// plugin.command{ id, text, icon, keywords, on_click } -> id for
+// plugin.command_remove(id). The command shows up in the command palette;
+// a second command with the same `id` replaces the first one.
+int Plugin::ApiCommand(lua_State *L) {
+	constexpr auto kMaxKeywords = 32;
+
+	const auto plugin = From(L);
+	plugin->requirePermission(L, kPermUi);
+	luaL_checktype(L, 1, LUA_TTABLE);
+	auto entry = MenuEntry();
+	entry.place = MenuPlace::Command;
+	entry.command = StringField(L, 1, "id");
+	entry.text = StringField(L, 1, "text");
+	if (entry.text.isEmpty()) {
+		return luaL_error(L, "command text is empty");
+	}
+	entry.icon = StringField(L, 1, "icon");
+	if (!entry.icon.isEmpty() && !IconByName(entry.icon)) {
+		return luaL_error(
+			L,
+			"unknown icon: %s",
+			entry.icon.toUtf8().constData());
+	}
+	lua_getfield(L, 1, "keywords");
+	if (lua_type(L, -1) == LUA_TSTRING) {
+		entry.keywords.push_back(ToString(L, -1));
+	} else if (lua_istable(L, -1)) {
+		const auto count = std::min(
+			lua_Integer(lua_rawlen(L, -1)),
+			lua_Integer(kMaxKeywords));
+		for (auto i = lua_Integer(1); i <= count; ++i) {
+			lua_rawgeti(L, -1, i);
+			if (lua_type(L, -1) == LUA_TSTRING) {
+				entry.keywords.push_back(ToString(L, -1));
+			}
+			lua_pop(L, 1);
+		}
+	}
+	lua_pop(L, 1);
+	lua_getfield(L, 1, "on_click");
+	if (!lua_isfunction(L, -1)) {
+		return luaL_error(L, "a command needs on_click");
+	}
+	entry.ref = luaL_ref(L, LUA_REGISTRYINDEX);
+
+	auto &menu = plugin->_menu;
+	if (!entry.command.isEmpty()) {
+		const auto i = ranges::find_if(menu, [&](const MenuEntry &other) {
+			return (other.place == MenuPlace::Command)
+				&& (other.command == entry.command);
+		});
+		if (i != end(menu)) {
+			if (i->ref != kNoRef) {
+				luaL_unref(L, LUA_REGISTRYINDEX, i->ref);
+			}
+			menu.erase(i);
+		}
+	}
+	entry.id = ++plugin->_nextMenuId;
+	const auto id = entry.id;
+	menu.push_back(std::move(entry));
+	crl::on_main(plugin, [host = plugin->_host] {
+		host->refreshHooks();
+	});
+	lua_pushinteger(L, id);
 	return 1;
 }
 

@@ -90,6 +90,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 // AyuGram includes
 #include "ayu/ayu_settings.h"
 #include "ayu/ayu_state.h"
+#include "ayu/data/messages_storage.h"
 #include "plugins/plugins_hooks.h"
 
 
@@ -1919,6 +1920,19 @@ void History::addEdgesToSharedMedia() {
 void History::addOlderSlice(const QVector<MTPMessage> &slice) {
 	if (slice.isEmpty()) {
 		_loadedAtTop = true;
+
+		// Saved deleted messages older than everything on the server.
+		auto restored = QVector<MTPMessage>();
+		const auto restoredIds = AyuMessages::restoreIntoOlderSlice(
+			this,
+			restored);
+		if (!restoredIds.empty()) {
+			if (const auto added = createItems(restored); !added.empty()) {
+				AyuMessages::markRestoredDeleted(this, restoredIds);
+				addCreatedOlderSlice(added);
+				checkLastMessage();
+			}
+		}
 		checkLocalMessages();
 		return;
 	}
@@ -1933,7 +1947,11 @@ void History::addOlderSlice(const QVector<MTPMessage> &slice) {
 		}
 	}
 
-	if (const auto added = createItems(slice); !added.empty()) {
+	// Put saved deleted messages back in their places in this slice.
+	auto merged = slice;
+	const auto restoredIds = AyuMessages::restoreIntoOlderSlice(this, merged);
+	if (const auto added = createItems(merged); !added.empty()) {
+		AyuMessages::markRestoredDeleted(this, restoredIds);
 		addCreatedOlderSlice(added);
 	} else {
 		// If no items were added it means we've loaded everything old.
@@ -1968,16 +1986,25 @@ void History::addCreatedOlderSlice(
 void History::addNewerSlice(const QVector<MTPMessage> &slice) {
 	bool wasLoadedAtBottom = loadedAtBottom();
 
+	// Put saved deleted messages back in their places in this slice,
+	// an empty slice means everything newer than the loaded part.
+	auto merged = slice;
+	const auto restoredIds = AyuMessages::restoreIntoNewerSlice(this, merged);
+
 	if (slice.isEmpty()) {
 		_loadedAtBottom = true;
 		if (!lastMessage()) {
 			setLastMessage(lastAvailableMessage());
 		}
+		if (!restoredIds.empty()) {
+			addEdgesToSharedMedia();
+		}
 	}
 
-	if (const auto added = createItems(slice); !added.empty()) {
+	if (const auto added = createItems(merged); !added.empty()) {
 		Assert(!isBuildingFrontBlock());
 
+		AyuMessages::markRestoredDeleted(this, restoredIds);
 		for (const auto &item : added) {
 			addItemToBlock(item);
 		}

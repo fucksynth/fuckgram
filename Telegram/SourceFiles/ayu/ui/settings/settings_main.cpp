@@ -17,7 +17,9 @@
 #include "ayu/ui/settings/settings_general.h"
 #include "ayu/ui/settings/settings_other.h"
 #include "core/version.h"
+#include "fuckgram/backup/fuckgram_backup.h"
 #include "fuckgram/fuckgram_updater.h"
+#include "fuckgram/saved_search/saved_search_box.h"
 #include "plugins/runtime/flua_runtime.h"
 #include "settings/settings_builder.h"
 #include "settings/settings_common.h"
@@ -147,6 +149,25 @@ void BuildCategories(SectionBuilder &builder) {
 			.keywords = { u"plugins"_q, u"lua"_q, u"flua"_q },
 		});
 	}
+	{
+		const auto controller = builder.controller();
+		builder.addButton({
+			.id = u"fuckgram/saved_search"_q,
+			.title = tr::fg_saved_search(),
+			.icon = { &st::menuIconSearch },
+			.onClick = [=] {
+				if (controller) {
+					FuckgramShowSavedSearch(controller);
+				}
+			},
+			.keywords = {
+				u"search"_q,
+				u"deleted"_q,
+				u"edited"_q,
+				u"history"_q,
+			},
+		});
+	}
 }
 
 void BuildUpdates(SectionBuilder &builder) {
@@ -222,6 +243,47 @@ void BuildUpdates(SectionBuilder &builder) {
 	});
 }
 
+void BuildBackup(SectionBuilder &builder) {
+	using Plugins::Flua::Translated;
+
+	builder.addSkip();
+	builder.addDivider();
+	builder.addSkip();
+
+	builder.addSubsectionTitle(rpl::single(Translated(
+		"Backup",
+		"Резервная копия")));
+
+	const auto controller = builder.controller();
+
+	builder.addButton({
+		.id = u"fuckgram/backup_now"_q,
+		.title = rpl::single(Translated(
+			"Back up to Saved Messages",
+			"Копия в Избранное")),
+		.icon = { &st::menuIconSavedMessages },
+		.onClick = [=] {
+			if (controller) {
+				FuckgramBackupNow(controller);
+			}
+		},
+		.keywords = { u"backup"_q, u"export"_q, u"копия"_q },
+	});
+	builder.addButton({
+		.id = u"fuckgram/backup_restore"_q,
+		.title = rpl::single(Translated(
+			"Restore from file...",
+			"Восстановить из файла...")),
+		.icon = { &st::menuIconRestore },
+		.onClick = [=] {
+			if (controller) {
+				FuckgramRestoreFromFile(controller);
+			}
+		},
+		.keywords = { u"restore"_q, u"import"_q, u"восстановить"_q },
+	});
+}
+
 void BuildLinks(SectionBuilder &builder) {
 	builder.addSkip();
 	builder.addDivider();
@@ -280,6 +342,7 @@ const auto kMeta = BuildHelper({
 	BuildVersionInfo(builder);
 	BuildCategories(builder);
 	BuildUpdates(builder);
+	BuildBackup(builder);
 	BuildLinks(builder);
 });
 

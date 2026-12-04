@@ -207,6 +207,23 @@ void ApplyTranslations() {
 	set("fg_plugins_install_failed", "Не удалось скопировать файл плагина.");
 	set("fg_plugins_bad_package", "Это не плагин:");
 	set("fg_plugins_dev_folder", "Уже загружена папка разработки с этим id плагина.");
+
+	set("fg_saved_search", "Поиск по сохранённой истории");
+	set("fg_saved_search_placeholder", "Поиск по удалённым и изменённым сообщениям");
+	set("fg_saved_search_all", "Все");
+	set("fg_saved_search_deleted", "Удалённые");
+	set("fg_saved_search_edited", "Изменённые");
+	set("fg_saved_search_any_time", "За всё время");
+	set("fg_saved_search_today", "Сегодня");
+	set("fg_saved_search_week", "Неделя");
+	set("fg_saved_search_month", "Месяц");
+	set("fg_saved_search_only_chat", "Только в {chat}");
+	set("fg_saved_search_loading", "Ищем...");
+	set("fg_saved_search_empty", "Ничего не найдено.");
+	set("fg_saved_search_unknown_chat", "Неизвестный чат");
+	set("fg_saved_search_chat_unavailable", "Этот чат ещё не загружен. Откройте его один раз и попробуйте снова.");
+	set("fg_saved_search_tag_deleted", "удалено");
+	set("fg_saved_search_tag_edited", "изменено");
 }
 
 // Exists while plugins start: found at the next launch, it means the
@@ -825,6 +842,7 @@ void Host::refreshHooks() {
 	SetEnabled(
 		Hook::SettingsSection,
 		menu(MenuPlace::Settings, MenuPlace::Settings));
+	SetEnabled(Hook::Commands, menu(MenuPlace::Command, MenuPlace::Command));
 	const auto requests = has(Event::MtprotoRequest);
 	const auto responses = has(Event::MtprotoResponse);
 	// Responses are decoded by the method of their request: watch those.
@@ -1159,6 +1177,33 @@ void Host::sendMenu(PeerData *peer, std::vector<MenuItem> &items) {
 				items.push_back(
 					MakeMenuItem(plugin.get(), entry, peer, nullptr));
 			}
+		}
+	}
+}
+
+void Host::paletteCommands(std::vector<PaletteCommand> &items) {
+	// The click context gets the chat that is open, as in the send menu.
+	auto peer = (PeerData*)nullptr;
+	if (const auto controller = ActiveController()) {
+		peer = controller->activeChatCurrent().peer();
+	}
+	for (const auto &plugin : _plugins) {
+		if (!plugin->running()) {
+			continue;
+		}
+		for (const auto &entry : plugin->menu()) {
+			if (entry.place != MenuPlace::Command) {
+				continue;
+			}
+			auto item = MakeMenuItem(plugin.get(), entry, peer, nullptr);
+			items.push_back({
+				.id = entry.command,
+				.text = std::move(item.text),
+				.plugin = plugin->manifest().displayName(),
+				.keywords = entry.keywords,
+				.handler = std::move(item.handler),
+				.icon = item.icon,
+			});
 		}
 	}
 }

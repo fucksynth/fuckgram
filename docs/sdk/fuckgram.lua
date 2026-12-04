@@ -199,6 +199,25 @@ function plugin.settings.refresh() end
 ---@return boolean removed
 function plugin.menu_remove(id) end
 
+---@class PaletteCommand
+---@field id? string a command with the same id replaces this one
+---@field text string
+---@field icon? IconName
+---@field keywords? string|string[] extra words the search finds it by
+---@field on_click fun(ctx: Context) ctx.peer: the open chat, if any
+
+---A command in the command palette (Ctrl+K), shown with the plugin's
+---name; returns an id for plugin.command_remove. Gone when the plugin
+---stops.
+---@param command PaletteCommand
+---@return integer id
+function plugin.command(command) end
+
+---Removes a command by the id plugin.command() gave.
+---@param id integer
+---@return boolean removed
+function plugin.command_remove(id) end
+
 ---Bytes of resources/<path> from the package, nil if there is none.
 ---@param path string
 ---@return string?

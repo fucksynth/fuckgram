@@ -78,6 +78,7 @@ enum class Hook : uint32 {
 	Updates,      // filter: drop / replace a raw incoming updates container
 	SendMenu,     // ui: items in the menu of the send button
 	SettingsSection, // ui: rows at the end of a settings section
+	Commands,     // ui: commands in the command palette
 
 	Count,
 };
@@ -228,6 +229,16 @@ struct MenuItem {
 	const style::icon *icon = nullptr; // the plugins icon if not set
 };
 
+// A command of a plugin in the command palette (Ctrl+K).
+struct PaletteCommand {
+	QString id; // unique inside the plugin, may be empty
+	QString text;
+	QString plugin; // the name of the plugin, shown under the text
+	QStringList keywords;
+	Fn<void()> handler;
+	const style::icon *icon = nullptr; // the plugins icon if not set
+};
+
 enum class ClientEvent {
 	Reply,        // the user starts replying to a message
 	Reaction,     // the user sets or removes a reaction
@@ -341,6 +352,8 @@ public:
 			const QString &,
 			not_null<Ui::VerticalLayout*>,
 			not_null<Window::SessionController*>) {
+	}
+	virtual void paletteCommands(std::vector<PaletteCommand> &) {
 	}
 	// true drops the update: it is not applied by the client. Its pts
 	// is already counted, so the update state stays consistent.
@@ -462,6 +475,9 @@ void RefreshDisplayText();
 
 // Adds the plugin items to the menu of the send button.
 void FillSendMenu(not_null<Ui::PopupMenu*> menu, PeerData *peer);
+
+// Commands of plugins for the command palette.
+[[nodiscard]] std::vector<PaletteCommand> PaletteCommands();
 
 // "main", "chats", "privacy", "fuckgram"...: how plugins name a settings
 // section, empty for sections they can't add rows to.

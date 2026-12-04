@@ -90,6 +90,8 @@ enum class Command {
 
 	ShowAdminLog,
 
+	CommandPalette, // fuckgram: the command palette
+
 	SupportReloadTemplates,
 	SupportToggleMuted,
 	SupportScrollToCurrent,

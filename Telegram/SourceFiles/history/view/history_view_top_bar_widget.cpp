@@ -78,6 +78,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 // AyuGram includes
 #include "ayu/ayu_settings.h"
 #include "plugins/plugins_hooks.h"
+#include "fuckgram/notes/fuckgram_notes.h"
+#include "fuckgram/notes/fuckgram_notes_ui.h"
 #include "boxes/peers/edit_participants_box.h"
 #include "data/data_chat_filters.h"
 #include "history/admin_log/history_admin_log_section.h"
@@ -282,6 +284,16 @@ TopBarWidget::TopBarWidget(
 		if ((update.flags & UpdateFlag::EmojiStatus)
 			&& (_activeChat.key.peer() == update.peer)) {
 			this->update();
+		}
+	}, lifetime());
+
+	// The private note is shown after the status line.
+	Fuckgram::Notes::Changes(
+		&session()
+	) | rpl::on_next([=](PeerId changed) {
+		const auto peer = _activeChat.key.peer();
+		if (peer && peer->id == changed && !_activeChat.key.topic()) {
+			updateOnlineDisplay();
 		}
 	}, lifetime());
 
@@ -2159,6 +2171,7 @@ void TopBarWidget::updateOnlineDisplay() {
 			text)) {
 		text = std::move(*replaced);
 	}
+	text = Fuckgram::Notes::DecorateStatus(peer, std::move(text));
 	if (_titlePeerText.toString() != text) {
 		_titlePeerText.setText(st::dialogsTextStyle, text);
 		_titlePeerTextOnline = titlePeerTextOnline;

@@ -93,3 +93,4 @@ block                            # PeerData::setIsBlocked: block
 upload_progress                  # Storage::Uploader::partLoaded: upload
 upload_done                      # Storage::Uploader::finishFront: upload
 upload_fail                      # Storage::Uploader::notifyFailed: upload
+command_palette                  # Fuckgram::CommandPalette box: plugin.command entries

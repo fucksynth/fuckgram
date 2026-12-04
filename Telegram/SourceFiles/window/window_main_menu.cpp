@@ -93,6 +93,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang_auto.h"
 #include "ayu/ui/settings/settings_main.h"
 #include "plugins/plugins_hooks.h"
+#include "fuckgram/saved_search/saved_search_box.h"
 #include "styles/style_info.h"
 
 
@@ -883,6 +884,12 @@ void MainMenu::setupMenu() {
 			Plugins::OpenPluginManager(controller);
 		});
 	}
+	addAction(
+		tr::fg_saved_search(),
+		{ &st::menuIconSearch }
+	)->setClickedCallback([=] {
+		FuckgramShowSavedSearch(controller);
+	});
 	// PLUGIN-HOOK: main_menu
 	for (auto &item : Plugins::MainMenuItems()) {
 		addAction(

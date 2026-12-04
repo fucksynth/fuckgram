@@ -73,6 +73,7 @@ enum class MenuPlace {
 	Profile,
 	Send,     // the menu of the send button
 	Settings, // a row in a settings section
+	Command,  // a command in the command palette
 };
 
 struct MenuEntry {
@@ -83,6 +84,8 @@ struct MenuEntry {
 	QString icon; // a name for IconByName()
 	int ref = kNoRef; // on_click: Lua registry reference
 	int page = kNoRef; // page builder, opens a page on click
+	QString command; // Command: the id the plugin gave, may be empty
+	QStringList keywords; // Command: extra words the search matches
 };
 
 // A row of a plugin page, as its builder function returned it.
@@ -246,6 +249,7 @@ private:
 	static int ApiFileRemove(lua_State *L);
 	static int ApiFileList(lua_State *L);
 	static int ApiMenuRemove(lua_State *L);
+	static int ApiCommand(lua_State *L);
 	static int ApiSettingsPage(lua_State *L);
 	static int ApiSettingsRefresh(lua_State *L);
 	static int ApiSettingsAll(lua_State *L);

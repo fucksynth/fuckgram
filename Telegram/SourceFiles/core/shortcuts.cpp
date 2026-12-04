@@ -146,6 +146,7 @@ const auto CommandByName = base::flat_map<QString, Command>{
 	{ u"archive_chat"_q                  , Command::ArchiveChat },
 	{ u"record_round"_q                  , Command::RecordRound },
 	{ u"show_admin_log"_q                , Command::ShowAdminLog },
+	{ u"command_palette"_q               , Command::CommandPalette },
 	//
 };
 
@@ -587,6 +588,11 @@ void Manager::fillDefaults() {
 	set(u"ctrl+r"_q                  , Command::RecordVoice);
 
 	set(u"ctrl+s"_q                  , Command::StashMessage);
+
+	// fuckgram: inside text fields Ctrl+K is decided by
+	// Fuckgram::CommandPalette::FilterKeyPress(), it also adds links.
+	set(u"ctrl+k"_q                  , Command::CommandPalette);
+	set(u"ctrl+shift+k"_q            , Command::CommandPalette);
 
 	_defaults = keysCurrents();
 }

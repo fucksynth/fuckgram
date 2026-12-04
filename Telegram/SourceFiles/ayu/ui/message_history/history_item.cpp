@@ -9,6 +9,7 @@
 #include "history/history_item.h"
 #include "api/api_text_entities.h"
 #include "ayu/data/entities.h"
+#include "ayu/data/messages_storage.h"
 #include "ayu/ui/message_history/history_inner.h"
 #include "ayu/utils/ayu_mapper.h"
 #include "base/unixtime.h"
@@ -114,11 +115,8 @@ void GenerateItems(
 		addPart(makeSimpleTextMessage(std::move(text)));
 	};
 
-	const auto text = QString::fromStdString(message.text);
-	auto textAndEntities = Ui::Text::WithEntities(text);
-	const auto entities = AyuMapper::deserializeTextWithEntities(message.textEntities);
-	textAndEntities.entities = Api::EntitiesFromMTP(&history->session(), entities.v);
-	addSimpleTextMessage(std::move(textAndEntities));
+	addSimpleTextMessage(
+		AyuMessages::savedMessageText(&history->session(), message));
 }
 
 } // namespace MessageHistory

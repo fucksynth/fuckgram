@@ -628,11 +628,21 @@ void Updater::check(bool manual) {
 	switch (_status.state) {
 	case UpdateState::Disabled:
 		if (manual) {
+#ifdef Q_OS_WIN
 			ShowToast(UpdateText(
 				"This build does not update itself: "
 				"only release builds do.",
 				"Эта сборка не обновляется сама: "
 				"обновляются только релизные сборки."));
+#else // Q_OS_WIN
+			// Only the Windows build replaces itself: elsewhere the
+			// new version is taken from the releases page by hand.
+			ShowToast(UpdateText(
+				"New versions are on the GitHub releases page.",
+				"Новые версии — на странице релизов в GitHub."));
+			QDesktopServices::openUrl(QUrl(u"https://github.com/%1/releases"_q
+				.arg(QString::fromLatin1(kRepository))));
+#endif // Q_OS_WIN
 		}
 		return;
 	case UpdateState::Checking:
@@ -1033,7 +1043,11 @@ void SetAutoUpdates(bool enabled) {
 QString UpdateStatusText(const UpdateStatus &status) {
 	switch (status.state) {
 	case UpdateState::Disabled:
+#ifdef Q_OS_WIN
 		return UpdateText("Release builds only", "Только релизные сборки");
+#else // Q_OS_WIN
+		return UpdateText("From GitHub releases", "Из релизов на GitHub");
+#endif // Q_OS_WIN
 	case UpdateState::Idle:
 	case UpdateState::Latest:
 		if (!status.current.isEmpty()) {
