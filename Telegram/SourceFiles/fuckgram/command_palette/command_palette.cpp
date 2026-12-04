@@ -16,6 +16,7 @@ https://github.com/fucksynth/fuckgram/blob/main/LICENSE
 #include "core/shortcuts.h"
 #include "data/data_folder.h"
 #include "data/data_peer.h"
+#include "data/data_user.h"
 #include "dialogs/dialogs_key.h"
 #include "fuckgram/backup/fuckgram_backup.h"
 #include "fuckgram/notes/fuckgram_notes_ui.h"
