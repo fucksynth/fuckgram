@@ -170,7 +170,7 @@ void RegisterBuiltIns() {
 			"избранное", "сохранённые", "сохраненные", "закладки" }),
 		.icon = &st::menuIconSavedMessages,
 		.callback = [](Controller controller) {
-			controller->showPeerHistory(controller->session().user());
+			controller->showPeerHistory(controller->session().user()->id);
 		},
 	});
 	Register({

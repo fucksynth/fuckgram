@@ -13,7 +13,10 @@ class lifetime;
 } // namespace rpl
 
 namespace style {
-struct icon;
+namespace internal {
+class Icon;
+} // namespace internal
+using icon = internal::Icon;
 } // namespace style
 
 namespace Window {

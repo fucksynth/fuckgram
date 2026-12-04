@@ -707,7 +707,7 @@ void FuckgramRestoreFromFile(
 
 	const auto weak = base::make_weak(controller.get());
 	FileDialog::GetOpenPath(
-		controller->widget().get(),
+		Core::App().getFileDialogParent(),
 		Translated("Restore from backup", "Восстановить из копии"),
 		Translated("fuckgram backup", "Копия fuckgram")
 			+ u" (*.fgbackup);;"_q
