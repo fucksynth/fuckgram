@@ -346,6 +346,9 @@ void addDeletedMessage(not_null<HistoryItem*> item) {
 	}
 
 	AyuDatabase::addDeletedMessage(message);
+	LOG(("Saved history: kept deleted %1 of %2"
+		).arg(message.messageId
+		).arg(message.dialogId));
 }
 
 std::vector<AyuMessageBase>
@@ -392,6 +395,11 @@ std::vector<MsgId> restoreIntoSlice(
 		minId.bare,
 		maxId.bare,
 		kRestoreLimit);
+	LOG(("Saved history: %1 in (%2, %3), saved %4"
+		).arg(peer->id.value
+		).arg(minId.bare
+		).arg(maxId.bare
+		).arg(saved.size()));
 	if (saved.empty()) {
 		return {};
 	}
@@ -419,6 +427,7 @@ std::vector<MsgId> restoreIntoSlice(
 		restored.push_back(prepareRestored(history, message));
 		result.push_back(id);
 	}
+	LOG(("Saved history: %1 restored %2").arg(peer->id.value).arg(result.size()));
 	if (restored.isEmpty()) {
 		return {};
 	}
@@ -454,9 +463,12 @@ std::vector<MsgId> restoreIntoOlderSlice(
 	if (!sliceMax) {
 		return {};
 	}
+	// With nothing loaded yet a slice shown at the end of the chat takes
+	// every newer saved message too: the last one deleted is newer than
+	// anything the server still has.
 	const auto maxId = loadedMin
 		? loadedMin
-		: reachesBottom(history, sliceMax)
+		: (history->loadedAtBottom() || reachesBottom(history, sliceMax))
 		? MsgId(0)
 		: (sliceMax + 1);
 	return restoreIntoSlice(
