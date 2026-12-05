@@ -173,7 +173,9 @@ jobs:
         run: |
           $env:SKIP_DUMPSYMS = '1'
           $env:CARGO_INCREMENTAL = '0'
-          & cmd /d /c "$env:TBUILD\$env:REPO_NAME\Telegram\build\prepare\win.bat $env:LIBS_ARGS 2>&1" |
+          # The scripts call Windows PowerShell 5.1 (Get-FileHash checks of
+          # downloads); pwsh's PSModulePath hides its modules from it.
+          & cmd /d /c "set PSModulePath=&& $env:TBUILD\$env:REPO_NAME\Telegram\build\prepare\win.bat $env:LIBS_ARGS 2>&1" |
             Tee-Object -FilePath "$env:TBUILD\prepare.log"
           exit $LASTEXITCODE
 
