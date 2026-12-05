@@ -21,6 +21,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "menu/menu_send.h"
 #include "ui/widgets/popup_menu.h"
 
+#include "ayu/ayu_settings.h"
+
 #include "styles/style_chat_helpers.h"
 #include "styles/style_menu_icons.h"
 
@@ -40,10 +42,14 @@ void FillStashMenu(
 		std::move(remove),
 		&st::menuIconDelete);
 	if (type != Type::Disabled && type != Type::Reminder) {
+		// Ghost mode sends silently by default, see menu_send.cpp.
+		const auto &ghost = AyuSettings::ghost(&show->session());
 		SendMenu::AddAlternateSendAction(
 			menu,
 			st::defaultComposeIcons,
-			details.silentByDefault,
+			(ghost.shouldSendWithoutSound()
+				? std::optional<bool>(true)
+				: details.silentByDefault),
 			send);
 	}
 	if (type == Type::Scheduled

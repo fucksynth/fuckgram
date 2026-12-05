@@ -5056,7 +5056,9 @@ void ApiWrap::sendMessage(
 			.text = message.textWithTags,
 			.replyTo = message.action.replyTo.messageId.msg,
 			.scheduled = message.action.options.scheduled,
-			.silent = message.action.options.sendSilent(),
+			.silent = ShouldSendSilent(
+				message.action.history->peer,
+				message.action.options),
 		});
 		if (hook.verdict == Plugins::Verdict::Cancel) {
 			if (finished) {
