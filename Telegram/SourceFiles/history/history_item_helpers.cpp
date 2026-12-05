@@ -636,12 +636,13 @@ QString NewMessagePostAuthor(const Api::SendAction &action) {
 bool ShouldSendSilent(
 		not_null<PeerData*> peer,
 		const Api::SendOptions &options) {
+	// Ghost mode sends silently unless the sender chose otherwise.
 	const auto &ghost = AyuSettings::ghost(&peer->session());
-	if (ghost.shouldSendWithoutSound()) {
-		return !options.silent;
+	if (ghost.shouldSendWithoutSound() && !options.silent.has_value()) {
+		return true;
 	}
 
-	return options.silent
+	return options.sendSilent()
 		|| (peer->isBroadcast()
 			&& peer->owner().notifySettings().silentPosts(peer))
 		|| (peer->session().supportMode()

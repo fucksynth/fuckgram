@@ -2012,7 +2012,8 @@ int Plugin::ApiSendMessage(lua_State *L) {
 	const auto text = CheckString(L, 2);
 	// { reply_to = message id, silent = true, schedule = unixtime }
 	auto replyTo = MsgId();
-	auto silent = false;
+	// Not given: the client's own "send silently by default" decides.
+	auto silent = std::optional<bool>();
 	auto scheduled = TimeId();
 	auto mode = QString();
 	if (!lua_isnoneornil(L, 3)) {
@@ -2023,7 +2024,9 @@ int Plugin::ApiSendMessage(lua_State *L) {
 			replyTo = MsgId(lua_tointeger(L, -1));
 		}
 		lua_getfield(L, 3, "silent");
-		silent = lua_toboolean(L, -1) != 0;
+		if (!lua_isnil(L, -1)) {
+			silent = (lua_toboolean(L, -1) != 0);
+		}
 		lua_getfield(L, 3, "schedule");
 		if (lua_isinteger(L, -1)) {
 			scheduled = TimeId(lua_tointeger(L, -1));
@@ -3927,7 +3930,9 @@ int Plugin::ApiSendFile(lua_State *L) {
 	lua_getfield(L, 2, "photo");
 	const auto photo = lua_toboolean(L, -1) != 0;
 	lua_getfield(L, 2, "silent");
-	const auto silent = lua_toboolean(L, -1) != 0;
+	const auto silent = lua_isnil(L, -1)
+		? std::optional<bool>()
+		: std::optional<bool>(lua_toboolean(L, -1) != 0);
 	lua_pop(L, 2);
 
 	const auto session = ActiveSession();
