@@ -217,6 +217,9 @@ jobs:
           fi
           mkdir -p .ccache
 
+          # The image's CFLAGS/LDFLAGS (-fPIC, -ldl for the static GL/EGL
+          # stubs) are extended, not replaced: -D CMAKE_*_FLAGS would drop
+          # them and Qt then fails to find EGL. CC is "ccache gcc" already.
           docker run --rm \
             -u "$(id -u)" \
             -v "$PWD:/usr/src/tdesktop" \
@@ -229,17 +232,12 @@ jobs:
               CCACHE_COMPRESS=1 \
               CCACHE_MAXSIZE=3G \
               CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime \
-            bash -c 'ccache -z > /dev/null; "$@"; code=$?; ccache -s; exit $code' build \
+            bash -c 'export CFLAGS="$CFLAGS -fpch-preprocess" CXXFLAGS="$CXXFLAGS -fpch-preprocess" LDFLAGS="$LDFLAGS -s"; ccache -z > /dev/null; "$@"; code=$?; ccache -s; exit $code' build \
             /usr/src/tdesktop/Telegram/build/docker/centos_env/build.sh \
             "${API[@]}" \
             -D CMAKE_CONFIGURATION_TYPES="$BUILD_TYPE" \
-            -D CMAKE_C_COMPILER_LAUNCHER=ccache \
-            -D CMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            -D CMAKE_C_FLAGS="-fpch-preprocess" \
-            -D CMAKE_CXX_FLAGS="-fpch-preprocess" \
             -D CMAKE_C_FLAGS_DEBUG="-O0 -g0 -U_FORTIFY_SOURCE" \
             -D CMAKE_CXX_FLAGS_DEBUG="-O0 -g0 -U_FORTIFY_SOURCE" \
-            -D CMAKE_EXE_LINKER_FLAGS="-s" \
             -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON \
             -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON
 
