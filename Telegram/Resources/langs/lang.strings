@@ -9908,8 +9908,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "fg_plugins_bad_package" = "Not a plugin:";
 "fg_plugins_dev_folder" = "A development folder with this plugin id is already loaded.";
 
-"fg_command_palette" = "Command palette";
-"fg_command_palette_placeholder" = "Commands and chats";
+"fg_command_palette" = "Quick actions";
+"fg_command_palette_placeholder" = "Actions and chats";
 "fg_command_palette_empty" = "Nothing found";
 "fg_command_palette_fuckgram" = "fuckgram settings";
 "fg_command_palette_catalog" = "Plugin catalog";
@@ -9919,6 +9919,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "fg_command_palette_plugin" = "Plugin: {name}";
 "fg_command_palette_on" = "on";
 "fg_command_palette_off" = "off";
+"fg_command_palette_hint" = "↑↓ select    ↵ open    Esc close";
+"fg_command_palette_group_actions" = "Actions";
+"fg_command_palette_group_plugins" = "Plugins";
+"fg_command_palette_group_accounts" = "Accounts";
+"fg_command_palette_group_chats" = "Chats";
 
 "fg_saved_search" = "Search saved history";
 "fg_saved_search_placeholder" = "Search deleted and edited messages";

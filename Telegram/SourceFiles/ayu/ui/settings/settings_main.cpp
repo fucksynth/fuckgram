@@ -16,6 +16,7 @@
 #include "ayu/ui/settings/settings_filters.h"
 #include "ayu/ui/settings/settings_general.h"
 #include "ayu/ui/settings/settings_other.h"
+#include "core/shortcuts.h"
 #include "core/version.h"
 #include "fuckgram/backup/fuckgram_backup.h"
 #include "fuckgram/fuckgram_updater.h"
@@ -23,11 +24,13 @@
 #include "plugins/runtime/flua_runtime.h"
 #include "settings/settings_builder.h"
 #include "settings/settings_common.h"
+#include "settings/sections/settings_shortcuts.h"
 #include "styles/style_ayu_settings.h"
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
 #include "plugins/plugins_hooks.h"
 #include "styles/style_settings.h"
+#include "ui/boxes/single_choice_box.h"
 #include "ui/painter.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/labels.h"
@@ -284,6 +287,96 @@ void BuildBackup(SectionBuilder &builder) {
 	});
 }
 
+// Keys that open quick actions, as the shortcut settings show them.
+[[nodiscard]] QString QuickActionsKeys() {
+	auto result = QStringList();
+	for (const auto &[keys, commands] : Shortcuts::KeysCurrents()) {
+		if (commands.contains(Shortcuts::Command::CommandPalette)) {
+			result.push_back(Shortcuts::ToDisplayString(keys));
+		}
+	}
+	return result.isEmpty()
+		? Plugins::Flua::Translated("Not set", "Не задано")
+		: result.join(u", "_q);
+}
+
+void BuildQuickActions(SectionBuilder &builder) {
+	using Plugins::Flua::Translated;
+
+	builder.addSkip();
+	builder.addDivider();
+	builder.addSkip();
+
+	builder.addSubsectionTitle(tr::fg_command_palette());
+
+	const auto controller = builder.controller();
+
+	builder.addButton({
+		.id = u"fuckgram/quick_actions_keys"_q,
+		.title = rpl::single(Translated("Open with", "Открывать по")),
+		.icon = { &st::menuIconShortcut },
+		.label = rpl::single(QuickActionsKeys()),
+		.onClick = [=] {
+			if (controller) {
+				controller->setHighlightControlId(
+					::Settings::ShortcutsHighlightId(
+						Shortcuts::Command::CommandPalette));
+				controller->showSettings(::Settings::ShortcutsId());
+			}
+		},
+		.keywords = {
+			u"shortcut"_q,
+			u"hotkey"_q,
+			u"сочетание"_q,
+			u"клавиши"_q,
+			u"бинд"_q,
+		},
+	});
+
+	const auto styles = std::vector<QString>{
+		Translated("Standard", "Стандартный"),
+		Translated("Compact", "Компактный"),
+		Translated("Search bar", "Строка поиска"),
+		Translated("Terminal", "Терминал"),
+	};
+	const auto title = Translated("Look", "Вид");
+	auto current = AyuSettings::getInstance().quickActionsStyleValue(
+	) | rpl::map([=](int index) {
+		return styles[std::clamp(index, 0, int(styles.size()) - 1)];
+	});
+	builder.addButton({
+		.id = u"fuckgram/quick_actions_style"_q,
+		.title = rpl::single(title),
+		.icon = { &st::menuIconPalette },
+		.label = std::move(current),
+		.onClick = [=] {
+			if (!controller) {
+				return;
+			}
+			controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+				SingleChoiceBox(box, {
+					.title = rpl::single(title),
+					.options = styles,
+					.initialSelection = std::clamp(
+						AyuSettings::getInstance().quickActionsStyle(),
+						0,
+						int(styles.size()) - 1),
+					.callback = [](int index) {
+						AyuSettings::getInstance().setQuickActionsStyle(index);
+					},
+				});
+			}));
+		},
+		.keywords = {
+			u"palette"_q,
+			u"design"_q,
+			u"compact"_q,
+			u"дизайн"_q,
+			u"компактный"_q,
+		},
+	});
+}
+
 void BuildLinks(SectionBuilder &builder) {
 	builder.addSkip();
 	builder.addDivider();
@@ -342,6 +435,7 @@ const auto kMeta = BuildHelper({
 	BuildVersionInfo(builder);
 	BuildCategories(builder);
 	BuildUpdates(builder);
+	BuildQuickActions(builder);
 	BuildBackup(builder);
 	BuildLinks(builder);
 });

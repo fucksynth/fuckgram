@@ -7,6 +7,7 @@ https://github.com/fucksynth/fuckgram/blob/main/LICENSE
 #include "fuckgram/command_palette/command_palette_box.h"
 
 #include "fuckgram/command_palette/command_palette.h"
+#include "ayu/ayu_settings.h"
 #include "core/application.h"
 #include "data/data_folder.h"
 #include "data/data_peer.h"
@@ -45,8 +46,15 @@ namespace {
 using Controller = not_null<Window::SessionController*>;
 
 constexpr auto kChatsLimit = 8;
-constexpr auto kVisibleRows = 9;
 constexpr auto kStrongScore = 500; // listed before the chats
+
+enum class Kind {
+	Action,
+	Plugin,
+	Account,
+	Chat,
+	Header, // a group title in the compact look, not selectable
+};
 
 // Everything the list shows, commands and chats alike.
 struct Item {
@@ -55,14 +63,107 @@ struct Item {
 	QString state; // "on" / "off" for switches
 	const style::icon *icon = nullptr;
 	PeerData *peer = nullptr; // painted as a userpic instead of the icon
+	Kind kind = Kind::Action;
 	QString titleLower;
 	QStringList titleWords;
 	QStringList keywords; // lower case
 	Fn<void(Controller)> action;
 };
 
-[[nodiscard]] int RowHeight() {
-	return style::ConvertScale(48);
+// The look chosen in the fuckgram settings.
+enum class Look {
+	Standard,
+	Compact,
+	SearchBar,
+	Terminal,
+};
+
+[[nodiscard]] Look CurrentLook() {
+	switch (AyuSettings::getInstance().quickActionsStyle()) {
+	case 1: return Look::Compact;
+	case 2: return Look::SearchBar;
+	case 3: return Look::Terminal;
+	}
+	return Look::Standard;
+}
+
+struct Metrics {
+	int row = 0;
+	int header = 0;
+	int icon = 0;
+	int skip = 0;
+	int width = 0;
+	int visibleRows = 0;
+	bool twoLines = false;
+	bool footer = false;
+};
+
+[[nodiscard]] Metrics MetricsFor(Look look) {
+	const auto px = [](int value) { return style::ConvertScale(value); };
+	switch (look) {
+	case Look::Compact: return {
+		.row = px(32),
+		.header = px(26),
+		.icon = px(22),
+		.skip = px(12),
+		.width = st::boxWidth,
+		.visibleRows = 12,
+		.footer = true,
+	};
+	case Look::SearchBar: return {
+		.row = px(44),
+		.icon = px(28),
+		.skip = px(18),
+		.width = st::boxWideWidth + px(120),
+		.visibleRows = 8,
+	};
+	case Look::Terminal: return {
+		.row = px(24),
+		.skip = px(14),
+		.width = st::boxWideWidth,
+		.visibleRows = 14,
+		.footer = true,
+	};
+	case Look::Standard: break;
+	}
+	return {
+		.row = px(48),
+		.icon = px(30),
+		.skip = px(16),
+		.width = st::boxWideWidth,
+		.visibleRows = 9,
+		.twoLines = true,
+	};
+}
+
+// The terminal look keeps its colors in any theme.
+[[nodiscard]] QColor TerminalBg() { return QColor(10, 15, 20); }
+[[nodiscard]] QColor TerminalSelectedBg() { return QColor(22, 50, 74); }
+[[nodiscard]] QColor TerminalFg() { return QColor(159, 224, 168); }
+[[nodiscard]] QColor TerminalSelectedFg() { return QColor(255, 255, 255); }
+[[nodiscard]] QColor TerminalDim() { return QColor(92, 111, 128); }
+
+[[nodiscard]] QString TerminalKind(Kind kind) {
+	switch (kind) {
+	case Kind::Plugin: return u"plugin"_q;
+	case Kind::Account: return u"account"_q;
+	case Kind::Chat: return u"chat"_q;
+	case Kind::Action:
+	case Kind::Header: break;
+	}
+	return u"action"_q;
+}
+
+[[nodiscard]] QString GroupTitle(Kind kind) {
+	switch (kind) {
+	case Kind::Plugin: return tr::fg_command_palette_group_plugins(tr::now);
+	case Kind::Account:
+		return tr::fg_command_palette_group_accounts(tr::now);
+	case Kind::Chat: return tr::fg_command_palette_group_chats(tr::now);
+	case Kind::Action:
+	case Kind::Header: break;
+	}
+	return tr::fg_command_palette_group_actions(tr::now);
 }
 
 [[nodiscard]] QString Normalize(const QString &text) {
@@ -160,7 +261,7 @@ void Prepare(Item &item) {
 
 class List final : public Ui::RpWidget {
 public:
-	List(QWidget *parent, not_null<Main::Session*> session);
+	List(QWidget *parent, not_null<Main::Session*> session, Look look);
 
 	void setItems(std::vector<Item> items);
 	void selectSkip(int delta);
@@ -180,12 +281,30 @@ protected:
 	void leaveEventHook(QEvent *e) override;
 
 private:
-	void paintRow(Painter &p, int index, int top);
+	void paintIcon(
+		Painter &p,
+		const Item &item,
+		int left,
+		int top,
+		int height,
+		int size,
+		bool selected);
+	void paintHeader(Painter &p, const Item &item, int top);
+	void paintStandard(Painter &p, const Item &item, int top, bool selected);
+	void paintCompact(Painter &p, const Item &item, int top, bool selected);
+	void paintSearchBar(Painter &p, const Item &item, int top, bool selected);
+	void paintTerminal(Painter &p, const Item &item, int top, bool selected);
 	void setSelected(int index, bool scroll);
 	void updateRow(int index);
+	[[nodiscard]] int rowTop(int index) const;
+	[[nodiscard]] int rowHeight(int index) const;
+	[[nodiscard]] bool selectable(int index) const;
 	[[nodiscard]] int rowAt(QPoint position) const;
 
+	const Look _look;
+	const Metrics _metrics;
 	std::vector<Item> _items;
+	std::vector<int> _tops; // one more than the items, the last is the end
 	int _selected = -1;
 	int _pressed = -1;
 	QPoint _lastGlobalPosition;
@@ -195,8 +314,10 @@ private:
 
 };
 
-List::List(QWidget *parent, not_null<Main::Session*> session)
-: RpWidget(parent) {
+List::List(QWidget *parent, not_null<Main::Session*> session, Look look)
+: RpWidget(parent)
+, _look(look)
+, _metrics(MetricsFor(look)) {
 	setMouseTracking(true);
 	session->downloaderTaskFinished(
 	) | rpl::on_next([=] {
@@ -206,29 +327,73 @@ List::List(QWidget *parent, not_null<Main::Session*> session)
 
 void List::setItems(std::vector<Item> items) {
 	_items = std::move(items);
-	_selected = _items.empty() ? -1 : 0;
+	_tops.clear();
+	_tops.reserve(_items.size() + 1);
+	auto top = 0;
+	for (const auto &item : _items) {
+		_tops.push_back(top);
+		top += (item.kind == Kind::Header) ? _metrics.header : _metrics.row;
+	}
+	_tops.push_back(top);
+
+	_selected = -1;
+	for (auto i = 0, count = int(_items.size()); i != count; ++i) {
+		if (selectable(i)) {
+			_selected = i;
+			break;
+		}
+	}
 	_pressed = -1;
 	resizeToWidth(width());
 	update();
 }
 
+bool List::selectable(int index) const {
+	return (index >= 0)
+		&& (index < int(_items.size()))
+		&& (_items[index].kind != Kind::Header);
+}
+
+int List::rowTop(int index) const {
+	return (index >= 0 && index < int(_tops.size())) ? _tops[index] : 0;
+}
+
+int List::rowHeight(int index) const {
+	return (index >= 0 && index + 1 < int(_tops.size()))
+		? (_tops[index + 1] - _tops[index])
+		: 0;
+}
+
 void List::selectSkip(int delta) {
-	if (_items.empty()) {
+	if (_items.empty() || _selected < 0) {
 		return;
 	}
 	const auto count = int(_items.size());
-	auto index = (_selected < 0) ? 0 : (_selected + delta);
+	auto index = _selected;
 	if (delta == 1 || delta == -1) {
-		// Single steps wrap around, page jumps stop at the ends.
-		index = (index + count) % count;
+		// Single steps wrap around and jump over group titles.
+		for (auto i = 0; i != count; ++i) {
+			index = (index + delta + count) % count;
+			if (selectable(index)) {
+				break;
+			}
+		}
 	} else {
-		index = std::clamp(index, 0, count - 1);
+		// Page jumps stop at the ends.
+		index = std::clamp(index + delta, 0, count - 1);
+		const auto step = (delta > 0) ? -1 : 1;
+		while (!selectable(index) && index >= 0 && index < count) {
+			index += step;
+		}
+		if (!selectable(index)) {
+			return;
+		}
 	}
 	setSelected(index, true);
 }
 
 void List::activateSelected() {
-	if (_selected >= 0 && _selected < int(_items.size())) {
+	if (selectable(_selected)) {
 		_activations.fire_copy(_selected);
 	}
 }
@@ -248,57 +413,110 @@ rpl::producer<std::pair<int, int>> List::scrollRequests() const {
 }
 
 int List::resizeGetHeight(int newWidth) {
-	return _items.empty()
-		? (RowHeight() * 2)
-		: (RowHeight() * int(_items.size()));
+	const auto content = _items.empty() ? (_metrics.row * 2) : _tops.back();
+	// The terminal keeps its dark background down to the hint line.
+	return (_look == Look::Terminal)
+		? std::max(content, _metrics.row * _metrics.visibleRows)
+		: content;
 }
 
 void List::paintEvent(QPaintEvent *e) {
 	auto p = Painter(this);
 	const auto clip = e->rect();
-	p.fillRect(clip, st::boxBg);
+	const auto terminal = (_look == Look::Terminal);
+	if (terminal) {
+		p.fillRect(clip, TerminalBg());
+	} else {
+		p.fillRect(clip, st::boxBg);
+	}
 	if (_items.empty()) {
-		p.setFont(st::normalFont);
-		p.setPen(st::windowSubTextFg);
+		p.setFont(terminal ? st::normalFont->monospace() : st::normalFont);
+		if (terminal) {
+			p.setPen(TerminalDim());
+		} else {
+			p.setPen(st::windowSubTextFg);
+		}
 		p.drawText(
-			QRect(0, 0, width(), RowHeight() * 2),
+			QRect(0, 0, width(), _metrics.row * 2),
 			tr::fg_command_palette_empty(tr::now),
 			style::al_center);
 		return;
 	}
-	const auto height = RowHeight();
-	const auto from = std::max(clip.y() / height, 0);
-	const auto till = std::min(
-		int(_items.size()),
-		(clip.y() + clip.height() + height - 1) / height);
-	for (auto i = from; i < till; ++i) {
-		paintRow(p, i, i * height);
+	const auto from = int(std::upper_bound(
+		begin(_tops),
+		end(_tops) - 1,
+		clip.y()) - begin(_tops)) - 1;
+	for (auto i = std::max(from, 0), count = int(_items.size()); i < count; ++i) {
+		const auto top = _tops[i];
+		if (top >= clip.y() + clip.height()) {
+			break;
+		}
+		const auto &item = _items[i];
+		const auto selected = (i == _selected);
+		if (item.kind == Kind::Header) {
+			paintHeader(p, item, top);
+			continue;
+		}
+		switch (_look) {
+		case Look::Standard: paintStandard(p, item, top, selected); break;
+		case Look::Compact: paintCompact(p, item, top, selected); break;
+		case Look::SearchBar: paintSearchBar(p, item, top, selected); break;
+		case Look::Terminal: paintTerminal(p, item, top, selected); break;
+		}
 	}
 }
 
-void List::paintRow(Painter &p, int index, int top) {
-	const auto &item = _items[index];
-	const auto height = RowHeight();
-	if (index == _selected) {
-		p.fillRect(0, top, width(), height, st::windowBgOver);
-	}
-	const auto skip = style::ConvertScale(16);
-	const auto iconSize = style::ConvertScale(30);
+void List::paintIcon(
+		Painter &p,
+		const Item &item,
+		int left,
+		int top,
+		int height,
+		int size,
+		bool selected) {
 	if (item.peer) {
 		auto &view = _userpics[not_null<PeerData*>(item.peer)];
 		item.peer->paintUserpic(
 			p,
 			view,
-			skip,
-			top + (height - iconSize) / 2,
-			iconSize);
+			left,
+			top + (height - size) / 2,
+			size);
 	} else if (item.icon) {
-		item.icon->paint(
-			p,
-			skip + (iconSize - item.icon->width()) / 2,
-			top + (height - item.icon->height()) / 2,
-			width());
+		const auto x = left + (size - item.icon->width()) / 2;
+		const auto y = top + (height - item.icon->height()) / 2;
+		if (selected && _look == Look::Compact) {
+			item.icon->paint(p, x, y, width(), st::windowFgActive->c);
+		} else {
+			item.icon->paint(p, x, y, width());
+		}
 	}
+}
+
+void List::paintHeader(Painter &p, const Item &item, int top) {
+	const auto &font = st::semiboldFont;
+	p.setFont(font);
+	p.setPen(st::windowActiveTextFg);
+	p.drawTextLeft(
+		_metrics.skip,
+		top + _metrics.header - font->height - style::ConvertScale(3),
+		width(),
+		font->elided(item.title.toUpper(), width() - _metrics.skip * 2));
+}
+
+void List::paintStandard(
+		Painter &p,
+		const Item &item,
+		int top,
+		bool selected) {
+	const auto height = _metrics.row;
+	if (selected) {
+		p.fillRect(0, top, width(), height, st::windowBgOver);
+	}
+	const auto skip = _metrics.skip;
+	const auto iconSize = _metrics.icon;
+	paintIcon(p, item, skip, top, height, iconSize, selected);
+
 	const auto &font = st::normalFont;
 	const auto left = skip * 2 + iconSize;
 	auto right = skip;
@@ -337,6 +555,145 @@ void List::paintRow(Painter &p, int index, int top) {
 		font->elided(item.subtitle, available));
 }
 
+void List::paintCompact(
+		Painter &p,
+		const Item &item,
+		int top,
+		bool selected) {
+	const auto height = _metrics.row;
+	if (selected) {
+		p.fillRect(0, top, width(), height, st::windowBgActive);
+	}
+	const auto skip = _metrics.skip;
+	const auto iconSize = _metrics.icon;
+	paintIcon(p, item, skip, top, height, iconSize, selected);
+
+	const auto &font = st::normalFont;
+	const auto left = skip + iconSize + skip;
+	auto right = skip;
+	// Switches show their state, chats and accounts what they are.
+	const auto aside = !item.state.isEmpty()
+		? item.state
+		: (item.kind == Kind::Chat && item.subtitle.startsWith('@'))
+		? item.subtitle
+		: QString();
+	if (!aside.isEmpty()) {
+		const auto asideWidth = font->width(aside);
+		p.setFont(font);
+		if (selected) {
+			p.setPen(st::windowFgActive);
+		} else {
+			p.setPen(st::windowSubTextFg);
+		}
+		p.drawTextLeft(
+			width() - right - asideWidth,
+			top + (height - font->height) / 2,
+			width(),
+			aside,
+			asideWidth);
+		right += asideWidth + skip;
+	}
+	p.setFont(font);
+	if (selected) {
+		p.setPen(st::windowFgActive);
+	} else {
+		p.setPen(st::windowFg);
+	}
+	p.drawTextLeft(
+		left,
+		top + (height - font->height) / 2,
+		width(),
+		font->elided(item.title, std::max(width() - left - right, 0)));
+}
+
+void List::paintSearchBar(
+		Painter &p,
+		const Item &item,
+		int top,
+		bool selected) {
+	const auto height = _metrics.row;
+	const auto skip = _metrics.skip;
+	if (selected) {
+		const auto inset = style::ConvertScale(8);
+		const auto radius = style::ConvertScale(10);
+		auto hq = PainterHighQualityEnabler(p);
+		p.setPen(Qt::NoPen);
+		p.setBrush(st::windowBgOver);
+		p.drawRoundedRect(
+			QRect(inset, top + inset / 4, width() - inset * 2, height - inset / 2),
+			radius,
+			radius);
+	}
+	const auto iconSize = _metrics.icon;
+	paintIcon(p, item, skip, top, height, iconSize, selected);
+
+	const auto &font = st::normalFont;
+	const auto left = skip + iconSize + skip;
+	auto right = skip;
+	auto aside = item.subtitle;
+	if (!item.state.isEmpty()) {
+		aside = aside.isEmpty()
+			? item.state
+			: (aside + u" · "_q + item.state);
+	}
+	if (!aside.isEmpty()) {
+		const auto asideWidth = std::min(
+			font->width(aside),
+			width() / 3);
+		p.setFont(font);
+		p.setPen(st::windowSubTextFg);
+		p.drawTextLeft(
+			width() - right - asideWidth,
+			top + (height - font->height) / 2,
+			width(),
+			font->elided(aside, asideWidth),
+			asideWidth);
+		right += asideWidth + skip;
+	}
+	p.setFont(font);
+	p.setPen(st::windowFg);
+	p.drawTextLeft(
+		left,
+		top + (height - font->height) / 2,
+		width(),
+		font->elided(item.title, std::max(width() - left - right, 0)));
+}
+
+void List::paintTerminal(
+		Painter &p,
+		const Item &item,
+		int top,
+		bool selected) {
+	const auto height = _metrics.row;
+	if (selected) {
+		p.fillRect(0, top, width(), height, TerminalSelectedBg());
+	}
+	const auto font = st::normalFont->monospace();
+	const auto skip = _metrics.skip;
+	const auto column = font->width(u"account  "_q);
+	const auto y = top + (height - font->height) / 2;
+	p.setFont(font);
+
+	p.setPen(selected ? TerminalSelectedFg() : TerminalDim());
+	p.drawTextLeft(skip, y, width(), TerminalKind(item.kind));
+
+	auto right = skip;
+	if (!item.state.isEmpty()) {
+		const auto state = u"["_q + item.state + u"]"_q;
+		const auto stateWidth = font->width(state);
+		p.setPen(TerminalDim());
+		p.drawTextLeft(width() - right - stateWidth, y, width(), state);
+		right += stateWidth + skip;
+	}
+	const auto left = skip + column;
+	p.setPen(selected ? TerminalSelectedFg() : TerminalFg());
+	p.drawTextLeft(
+		left,
+		y,
+		width(),
+		font->elided(item.title, std::max(width() - left - right, 0)));
+}
+
 void List::setSelected(int index, bool scroll) {
 	if (_selected != index) {
 		updateRow(_selected);
@@ -344,23 +701,30 @@ void List::setSelected(int index, bool scroll) {
 		updateRow(_selected);
 	}
 	if (scroll && _selected >= 0) {
-		const auto top = _selected * RowHeight();
-		_scrollRequests.fire({ top, top + RowHeight() });
+		auto top = rowTop(_selected);
+		// Keep the group title of the first rows visible.
+		if (_selected > 0 && _items[_selected - 1].kind == Kind::Header) {
+			top = rowTop(_selected - 1);
+		}
+		_scrollRequests.fire({ top, rowTop(_selected) + rowHeight(_selected) });
 	}
 }
 
 void List::updateRow(int index) {
 	if (index >= 0 && index < int(_items.size())) {
-		update(0, index * RowHeight(), width(), RowHeight());
+		update(0, rowTop(index), width(), rowHeight(index));
 	}
 }
 
 int List::rowAt(QPoint position) const {
-	if (position.y() < 0) {
+	if (position.y() < 0 || _items.empty()) {
 		return -1;
 	}
-	const auto index = position.y() / RowHeight();
-	return (index < int(_items.size())) ? index : -1;
+	const auto index = int(std::upper_bound(
+		begin(_tops),
+		end(_tops),
+		position.y()) - begin(_tops)) - 1;
+	return selectable(index) ? index : -1;
 }
 
 void List::mouseMoveEvent(QMouseEvent *e) {
@@ -398,6 +762,55 @@ void List::leaveEventHook(QEvent *e) {
 	_lastGlobalPosition = QPoint();
 }
 
+// A line of key hints under the list.
+class Hint final : public Ui::RpWidget {
+public:
+	Hint(QWidget *parent, Look look);
+
+	[[nodiscard]] static int DefaultHeight();
+
+protected:
+	void paintEvent(QPaintEvent *e) override;
+
+private:
+	const Look _look;
+
+};
+
+Hint::Hint(QWidget *parent, Look look)
+: RpWidget(parent)
+, _look(look) {
+	resize(width(), DefaultHeight());
+}
+
+int Hint::DefaultHeight() {
+	return st::normalFont->height + style::ConvertScale(16);
+}
+
+void Hint::paintEvent(QPaintEvent *e) {
+	auto p = Painter(this);
+	const auto terminal = (_look == Look::Terminal);
+	const auto font = terminal
+		? st::normalFont->monospace()
+		: st::normalFont;
+	if (terminal) {
+		p.fillRect(rect(), TerminalBg());
+		p.setPen(TerminalDim());
+	} else {
+		p.fillRect(rect(), st::boxBg);
+		p.setPen(st::windowSubTextFg);
+	}
+	p.setFont(font);
+	const auto skip = MetricsFor(_look).skip;
+	p.drawTextLeft(
+		skip,
+		(height() - font->height) / 2,
+		width(),
+		font->elided(
+			tr::fg_command_palette_hint(tr::now),
+			std::max(width() - skip * 2, 0)));
+}
+
 class PaletteBox final : public Ui::BoxContent {
 public:
 	PaletteBox(QWidget*, Controller controller);
@@ -415,6 +828,8 @@ private:
 	[[nodiscard]] std::vector<Item> chats(const QString &query) const;
 
 	const Controller _controller;
+	const Look _look;
+	const Metrics _metrics;
 	std::vector<Item> _commands;
 	QPointer<Ui::MultiSelect> _select;
 	QPointer<List> _list;
@@ -423,11 +838,13 @@ private:
 };
 
 PaletteBox::PaletteBox(QWidget*, Controller controller)
-: _controller(controller) {
+: _controller(controller)
+, _look(CurrentLook())
+, _metrics(MetricsFor(_look)) {
 }
 
 void PaletteBox::prepare() {
-	const auto width = st::boxWideWidth;
+	const auto width = _metrics.width;
 
 	const auto select = Ui::CreateChild<Ui::MultiSelect>(
 		this,
@@ -438,13 +855,26 @@ void PaletteBox::prepare() {
 	select->moveToLeft(0, 0);
 
 	const auto list = setInnerWidget(
-		object_ptr<List>(this, &_controller->session()),
+		object_ptr<List>(this, &_controller->session(), _look),
 		st::boxScroll,
 		select->height());
 	_list = list;
 	list->resizeToWidth(width);
 
-	setDimensions(width, select->height() + RowHeight() * kVisibleRows);
+	auto footer = 0;
+	if (_metrics.footer) {
+		const auto hint = Ui::CreateChild<Hint>(this, _look);
+		footer = Hint::DefaultHeight();
+		setInnerBottomSkip(footer);
+		sizeValue(
+		) | rpl::on_next([=](QSize size) {
+			hint->setGeometry(0, size.height() - footer, size.width(), footer);
+		}, hint->lifetime());
+	}
+
+	setDimensions(
+		width,
+		select->height() + _metrics.row * _metrics.visibleRows + footer);
 
 	select->heightValue(
 	) | rpl::on_next([=](int height) {
@@ -482,7 +912,7 @@ void PaletteBox::setInnerFocus() {
 
 void PaletteBox::keyPressEvent(QKeyEvent *e) {
 	const auto key = e->key();
-	const auto page = std::max(kVisibleRows - 1, 1);
+	const auto page = std::max(_metrics.visibleRows - 1, 1);
 	if (key == Qt::Key_Escape) {
 		closeBox();
 	} else if (!_list) {
@@ -540,6 +970,7 @@ void PaletteBox::collect() {
 			user->name());
 		item.subtitle = tr::fg_command_palette_account(tr::now);
 		item.peer = user.get();
+		item.kind = Kind::Account;
 		item.keywords = QStringList{
 			u"account"_q,
 			u"switch"_q,
@@ -571,6 +1002,7 @@ void PaletteBox::collect() {
 			lt_name,
 			command.plugin);
 		item.icon = command.icon ? command.icon : &st::menuIconBotCommands;
+		item.kind = Kind::Plugin;
 		item.keywords = command.keywords;
 		item.keywords.push_back(command.plugin);
 		item.keywords.push_back(u"plugin"_q);
@@ -619,6 +1051,30 @@ void PaletteBox::refilter(const QString &query) {
 	for (auto &item : weak) {
 		items.push_back(std::move(item));
 	}
+	if (_look == Look::Compact && !items.empty()) {
+		// Grouped by kind, each group keeps its own order.
+		auto grouped = std::vector<Item>();
+		grouped.reserve(items.size() + 4);
+		for (const auto kind : {
+				Kind::Action,
+				Kind::Plugin,
+				Kind::Account,
+				Kind::Chat }) {
+			auto header = true;
+			for (auto &item : items) {
+				if (item.kind != kind) {
+					continue;
+				} else if (std::exchange(header, false)) {
+					auto title = Item();
+					title.kind = Kind::Header;
+					title.title = GroupTitle(kind);
+					grouped.push_back(std::move(title));
+				}
+				grouped.push_back(std::move(item));
+			}
+		}
+		items = std::move(grouped);
+	}
 	_list->setItems(std::move(items));
 	scrollToY(0);
 }
@@ -650,6 +1106,7 @@ std::vector<Item> PaletteBox::chats(const QString &query) const {
 				? tr::fg_command_palette_chat(tr::now)
 				: (u"@"_q + username);
 			item.peer = peer.get();
+			item.kind = Kind::Chat;
 			item.action = [=](Controller controller) {
 				controller->showPeerHistory(
 					history,

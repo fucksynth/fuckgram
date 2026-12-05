@@ -473,8 +473,8 @@ void EnsureTranslations() {
 		Lang::GetInstance().resetValue(QByteArray(key));
 		Lang::GetInstance().applyValue(QByteArray(key), QByteArray(value));
 	};
-	set("fg_command_palette", "Палитра команд");
-	set("fg_command_palette_placeholder", "Команды и чаты");
+	set("fg_command_palette", "Быстрые действия");
+	set("fg_command_palette_placeholder", "Действия и чаты");
 	set("fg_command_palette_empty", "Ничего не найдено");
 	set("fg_command_palette_fuckgram", "Настройки fuckgram");
 	set("fg_command_palette_catalog", "Каталог плагинов");
@@ -484,6 +484,11 @@ void EnsureTranslations() {
 	set("fg_command_palette_plugin", "Плагин: {name}");
 	set("fg_command_palette_on", "вкл.");
 	set("fg_command_palette_off", "выкл.");
+	set("fg_command_palette_hint", "↑↓ выбрать    ↵ открыть    Esc закрыть");
+	set("fg_command_palette_group_actions", "Действия");
+	set("fg_command_palette_group_plugins", "Плагины");
+	set("fg_command_palette_group_accounts", "Аккаунты");
+	set("fg_command_palette_group_chats", "Чаты");
 }
 
 } // namespace Fuckgram::CommandPalette

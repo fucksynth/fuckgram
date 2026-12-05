@@ -858,6 +858,8 @@ QString ShortcutsHighlightId(::Shortcuts::Command command) {
 	switch (command) {
 	case ::Shortcuts::Command::ComposeAiApplyInPlace:
 		return u"shortcuts/ai_compose_apply"_q;
+	case ::Shortcuts::Command::CommandPalette:
+		return u"shortcuts/command_palette"_q;
 	default:
 		return {};
 	}

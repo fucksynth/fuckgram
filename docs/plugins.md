@@ -136,7 +136,7 @@ Settings → Plugins → Plugin engine:
 | `plugin.on("profile.rows", fn(peer))` | `ui` | return `{ { label = ..., value = ... }, ... }` to add rows to a profile |
 | `plugin.on(event, fn(e), chats)` | see [More events](#more-events) | messages, calls, typing, reads, the window, accounts and more; `chats` is optional |
 | `plugin.menu(place, text, fn(ctx))`, `plugin.menu{...}` | `ui` | menu item or settings row, see [Pages, menus and drawing](#pages-menus-and-drawing); returns an id for `plugin.menu_remove(id)` |
-| `plugin.command{ id, text, icon, keywords, on_click }` | `ui` | a command in the command palette (Ctrl+K), see [Commands in the palette](#commands-in-the-palette); returns an id for `plugin.command_remove(id)` |
+| `plugin.command{ id, text, icon, keywords, on_click }` | `ui` | a command in quick actions (Ctrl+K), see [Commands in quick actions](#commands-in-quick-actions); returns an id for `plugin.command_remove(id)` |
 | `plugin.settings.page(builder)` | `ui` | the plugin's settings page (a gear on its card), see below |
 | `plugin.settings.get(key, default)`, `.set(key, value)` | `storage` | small values kept between runs |
 | `plugin.resource(path)` | — | bytes of `resources/<path>` from the package, `nil` if there is none; read-only |
@@ -323,16 +323,18 @@ Settings sections: `main`, `account`, `notifications`, `privacy`, `chats`,
 `fuckgram`, `fuckgram.ghost`, `fuckgram.filters`, `fuckgram.general`,
 `fuckgram.appearance`, `fuckgram.chats`, `fuckgram.other`, `plugins`.
 
-#### Commands in the palette
+#### Commands in quick actions
 
-The command palette opens with Ctrl+K (Ctrl+Shift+K works everywhere, also
-in the message field, where Ctrl+K with selected text still makes a link).
-It lists the client's own commands, chats and the commands of plugins:
+Quick actions open with Ctrl+K (Ctrl+Shift+K works everywhere, also in the
+message field, where Ctrl+K with selected text still makes a link). The keys
+and the look (standard, compact, search bar, terminal) are set in the
+fuckgram settings. It lists the client's own commands, chats and the commands
+of plugins:
 
 ```lua
 plugin.command{
   id = "weather.now",          -- optional; the same id again replaces it
-  text = plugin.t("cmd.now"),  -- what the palette shows
+  text = plugin.t("cmd.now"),  -- what quick actions show
   icon = "search",             -- optional, one of the icon names
   keywords = { "weather", "погода" },
   on_click = function(ctx)
@@ -673,7 +675,7 @@ Everything between the client and the runtime goes through
 | Menus | `peer_menu_*` | items in the chat and profile menus |
 | | `message_menu_*` | items in the message context menu |
 | | `main_menu` | items in the main (drawer) menu |
-| | `command_palette` | commands in the command palette (Ctrl+K) |
+| | `command_palette` | commands in quick actions (Ctrl+K) |
 | Input | `compose_field_*` | read and replace the text being typed |
 | Server | `outgoing_request` | cancel or replace any outgoing MTProto request (by TL constructor); a cancelled request fails with `CLIENT_PLUGIN_CANCELLED` |
 | | `incoming_response` | replace the server reply to a request (also an error) |

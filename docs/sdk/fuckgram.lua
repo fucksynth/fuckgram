@@ -206,7 +206,7 @@ function plugin.menu_remove(id) end
 ---@field keywords? string|string[] extra words the search finds it by
 ---@field on_click fun(ctx: Context) ctx.peer: the open chat, if any
 
----A command in the command palette (Ctrl+K), shown with the plugin's
+---A command in quick actions (Ctrl+K), shown with the plugin's
 ---name; returns an id for plugin.command_remove. Gone when the plugin
 ---stops.
 ---@param command PaletteCommand
