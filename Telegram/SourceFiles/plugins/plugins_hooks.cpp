@@ -728,6 +728,18 @@ void OpenPluginManager(Window::SessionController *controller) {
 	}
 }
 
+void RaiseOverlays(not_null<QWidget*> body) {
+	// children() is the stacking order: raising in it keeps the overlays
+	// in the order they were opened.
+	const auto children = body->children();
+	for (const auto child : children) {
+		const auto widget = qobject_cast<QWidget*>(child);
+		if (widget && widget->objectName() == QLatin1String(kOverlayObjectName)) {
+			widget->raise();
+		}
+	}
+}
+
 // Generic events.
 
 EventData &EventData::flag(const char *key, bool value) {

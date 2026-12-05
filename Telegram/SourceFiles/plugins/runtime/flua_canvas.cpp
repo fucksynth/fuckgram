@@ -6,6 +6,8 @@ https://github.com/fucksynth/fuckgram/blob/main/LICENSE
 */
 #include "plugins/runtime/flua_canvas.h"
 
+#include "plugins/plugins_hooks.h"
+
 #include "ui/painter.h"
 #include "ui/rp_widget.h"
 #include "styles/style_basic.h"
@@ -754,6 +756,7 @@ base::unique_qptr<Ui::RpWidget> CreateOverlay(
 	auto result = base::make_unique_q<Overlay>(
 		parent,
 		std::move(descriptor));
+	result->setObjectName(QString::fromLatin1(kOverlayObjectName));
 	result->show();
 	return result;
 }

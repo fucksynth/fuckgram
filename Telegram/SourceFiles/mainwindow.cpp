@@ -28,6 +28,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_domain.h"
 #include "main/main_session.h"
 #include "mainwidget.h"
+#include "plugins/plugins_hooks.h"
 #include "settings/settings_intro.h"
 #include "storage/localstorage.h"
 #include "storage/storage_account.h"
@@ -733,6 +734,8 @@ bool MainWindow::takeThirdSectionFromLayer() {
 }
 
 void MainWindow::fixOrder() {
+	// PLUGIN-HOOK: overlays_order
+	Plugins::RaiseOverlays(bodyWidget());
 	if (_setupEmailLock) _setupEmailLock->raise();
 	if (_passcodeLock) _passcodeLock->raise();
 	if (_layer) _layer->raise();

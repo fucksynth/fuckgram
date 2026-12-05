@@ -27,6 +27,7 @@ display_chat_subtitle       # HistoryView::TopBarWidget::updateOnlineDisplay
 main_menu                   # Window::MainMenu::setupMenu (after Settings)
 compose_field_history       # HistoryWidget constructor: register the input field
 compose_field_section       # HistoryView::ComposeControls::initField
+overlays_order              # MainWindow::fixOrder: plugin overlays above a new main widget
 client_event_player_next         # Media::Player::Instance::next
 client_event_player_previous     # Media::Player::Instance::previous
 client_event_player_stop         # Media::Player::Instance::stopAndClose

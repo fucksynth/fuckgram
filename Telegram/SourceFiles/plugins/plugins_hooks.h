@@ -527,6 +527,11 @@ bool SetComposeText(const TextWithTags &text);
 [[nodiscard]] bool HasPluginManager();
 void OpenPluginManager(Window::SessionController *controller);
 
+// Plugin overlays live in the window body. The body gets a new main or
+// intro widget when the account changes; it must not cover them.
+inline constexpr auto kOverlayObjectName = "fuckgram_plugin_overlay";
+void RaiseOverlays(not_null<QWidget*> body);
+
 // Generic events. Both skip the call when nobody listens; Filter() also
 // skips it inside a BypassScope, so a plugin's own actions come through.
 void Notify(Signal signal, EventData &&data);
