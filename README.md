@@ -9,15 +9,16 @@ fuckgram is a Telegram Desktop client with Lua plugins. It is built on
 includes everything from [AyuGram Desktop](https://github.com/AyuGram/AyuGramDesktop).
 
 [![Windows](https://github.com/fucksynth/fuckgram/actions/workflows/win.yml/badge.svg?branch=release)](https://github.com/fucksynth/fuckgram/actions/workflows/win.yml)
+[![Linux](https://github.com/fucksynth/fuckgram/actions/workflows/linux.yml/badge.svg?branch=release)](https://github.com/fucksynth/fuckgram/actions/workflows/linux.yml)
 [![Release](https://img.shields.io/github/v/release/fucksynth/fuckgram?label=release)](https://github.com/fucksynth/fuckgram/releases/latest)
 
 News: [@fuckgramdesktop](https://t.me/fuckgramdesktop) ·
 Plugins: [@fuckgramplugins](https://t.me/fuckgramplugins) ·
 [Official plugins](https://github.com/fucksynth/fuckgram-plugins)
 
-> Right now we build for Windows 10 and newer, x64 (Qt 6). The current
-> release is [7.5.1](https://github.com/fucksynth/fuckgram/releases/latest)
-> and it updates itself. There are no Linux or macOS builds yet.
+> We build for Windows 10 and newer and for Linux, both x64 (Qt 6). The
+> current release is [7.5.1](https://github.com/fucksynth/fuckgram/releases/latest).
+> There are no macOS builds yet.
 
 ## Download
 
@@ -33,6 +34,15 @@ signature. When it's ready you'll see "Update fuckgram" under the chat
 list, and after the restart a short "What's new". The update state, a
 check button and the on/off switch are in fuckgram Preferences → Updates.
 Pre-releases are never offered.
+
+### Linux
+
+Download the `linux-x64.tar.gz` from
+[Releases](https://github.com/fucksynth/fuckgram/releases/latest), unpack
+it and run `./fuckgram`. It works on distributions with glibc 2.28 or newer
+(almost any from 2019 on), under X11 and Wayland. The Linux build doesn't
+update itself yet: take new versions from Releases, fuckgram Preferences →
+Updates opens the page.
 
 ## What's inside
 

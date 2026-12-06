@@ -9,15 +9,16 @@ fuckgram — клиент Telegram для компьютера с плагина
 него входит всё, что есть в [AyuGram Desktop](https://github.com/AyuGram/AyuGramDesktop).
 
 [![Windows](https://github.com/fucksynth/fuckgram/actions/workflows/win.yml/badge.svg?branch=release)](https://github.com/fucksynth/fuckgram/actions/workflows/win.yml)
+[![Linux](https://github.com/fucksynth/fuckgram/actions/workflows/linux.yml/badge.svg?branch=release)](https://github.com/fucksynth/fuckgram/actions/workflows/linux.yml)
 [![Release](https://img.shields.io/github/v/release/fucksynth/fuckgram?label=release)](https://github.com/fucksynth/fuckgram/releases/latest)
 
 Новости: [@fuckgramdesktop](https://t.me/fuckgramdesktop) ·
 Плагины: [@fuckgramplugins](https://t.me/fuckgramplugins) ·
 [Официальные плагины](https://github.com/fucksynth/fuckgram-plugins)
 
-> Пока мы собираем только под Windows 10 и новее, x64 (Qt 6). Последний
-> релиз — [7.5.1](https://github.com/fucksynth/fuckgram/releases/latest),
-> дальше клиент обновляется сам. Сборок для Linux и macOS пока нет.
+> Мы собираем под Windows 10 и новее и под Linux, обе x64 (Qt 6). Последний
+> релиз — [7.5.1](https://github.com/fucksynth/fuckgram/releases/latest).
+> Сборок для macOS пока нет.
 
 ## Как установить
 
@@ -32,6 +33,15 @@ fuckgram — клиент Telegram для компьютера с плагина
 перезапуска клиент покажет, что изменилось. Состояние, кнопка проверки и
 переключатель обновлений — в настройках fuckgram → Обновления.
 Пре-релизы не предлагаются.
+
+### Linux
+
+Скачайте `linux-x64.tar.gz` со страницы
+[Releases](https://github.com/fucksynth/fuckgram/releases/latest),
+распакуйте и запустите `./fuckgram`. Работает в дистрибутивах с glibc 2.28
+и новее (почти любой с 2019 года), под X11 и Wayland. Сам Linux-клиент пока
+не обновляется: новые версии берите в Releases, страницу открывает
+настройки fuckgram → Обновления.
 
 ## Что внутри
 
