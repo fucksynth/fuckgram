@@ -5,7 +5,7 @@
 [ [English](README.md) | Русский ]
 
 fuckgram — клиент Telegram для компьютера с плагинами на Lua. В основе
-[Telegram Desktop](https://github.com/telegramdesktop/tdesktop) 7.4.7, и в
+[Telegram Desktop](https://github.com/telegramdesktop/tdesktop) 7.5.1, и в
 него входит всё, что есть в [AyuGram Desktop](https://github.com/AyuGram/AyuGramDesktop).
 
 [![Windows](https://github.com/fucksynth/fuckgram/actions/workflows/win.yml/badge.svg?branch=release)](https://github.com/fucksynth/fuckgram/actions/workflows/win.yml)
@@ -16,7 +16,7 @@ fuckgram — клиент Telegram для компьютера с плагина
 [Официальные плагины](https://github.com/fucksynth/fuckgram-plugins)
 
 > Пока мы собираем только под Windows 10 и новее, x64 (Qt 6). Последний
-> релиз — [7.4.7](https://github.com/fucksynth/fuckgram/releases/latest),
+> релиз — [7.5.1](https://github.com/fucksynth/fuckgram/releases/latest),
 > дальше клиент обновляется сам. Сборок для Linux и macOS пока нет.
 
 ## Как установить
