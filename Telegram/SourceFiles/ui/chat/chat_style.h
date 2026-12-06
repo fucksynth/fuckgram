@@ -107,6 +107,7 @@ struct MessageStyle {
 	style::icon historyFileDocument = { Qt::Uninitialized };
 	style::icon historyFilePlugin = { Qt::Uninitialized };
 	style::icon historyFileFlua = { Qt::Uninitialized };
+	style::icon historyFileFgBackup = { Qt::Uninitialized };
 	style::icon historyAudioDownload = { Qt::Uninitialized };
 	style::icon historyAudioCancel = { Qt::Uninitialized };
 	style::icon historyQuizTimer = { Qt::Uninitialized };

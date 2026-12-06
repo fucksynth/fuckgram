@@ -900,6 +900,10 @@ void Document::draw(
 						u".flua"_q,
 						Qt::CaseInsensitive)
 					? stm->historyFileFlua
+					: _data->filename().endsWith(
+						u".fgbackup"_q,
+						Qt::CaseInsensitive)
+					? stm->historyFileFgBackup
 					: stm->historyFileDocument;
 			} else {
 				return _data->isSongWithCover()

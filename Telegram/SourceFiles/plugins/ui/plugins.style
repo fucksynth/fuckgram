@@ -180,3 +180,9 @@ fluaHistoryFileIn: icon {{ "fuckgram/history_file_flua", historyFileInIconFg }};
 fluaHistoryFileInSelected: icon {{ "fuckgram/history_file_flua", historyFileInIconFgSelected }};
 fluaHistoryFileOut: icon {{ "fuckgram/history_file_flua", historyFileOutIconFg }};
 fluaHistoryFileOutSelected: icon {{ "fuckgram/history_file_flua", historyFileOutIconFgSelected }};
+
+// A .fgbackup file in a chat: the fuckgram asterisk.
+fgbackupHistoryFileIn: icon {{ "fuckgram/history_file_fgbackup", historyFileInIconFg }};
+fgbackupHistoryFileInSelected: icon {{ "fuckgram/history_file_fgbackup", historyFileInIconFgSelected }};
+fgbackupHistoryFileOut: icon {{ "fuckgram/history_file_fgbackup", historyFileOutIconFg }};
+fgbackupHistoryFileOutSelected: icon {{ "fuckgram/history_file_fgbackup", historyFileOutIconFgSelected }};

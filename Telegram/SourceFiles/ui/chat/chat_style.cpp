@@ -536,6 +536,12 @@ ChatStyle::ChatStyle(rpl::producer<ColorIndicesCompressed> colorIndices) {
 		st::fluaHistoryFileOut,
 		st::fluaHistoryFileOutSelected);
 	make(
+		&MessageStyle::historyFileFgBackup,
+		st::fgbackupHistoryFileIn,
+		st::fgbackupHistoryFileInSelected,
+		st::fgbackupHistoryFileOut,
+		st::fgbackupHistoryFileOutSelected);
+	make(
 		&MessageStyle::historyAudioDownload,
 		st::historyAudioInDownload,
 		st::historyAudioInDownloadSelected,
