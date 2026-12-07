@@ -17,7 +17,7 @@ plugins: [@fuckgramplugins](https://t.me/fuckgramplugins) ·
 [official plugins](https://github.com/fucksynth/fuckgram-plugins)
 
 > we ship builds for windows 10+ and linux, both x64 (qt 6). the freshest
-> release is [7.5.1](https://github.com/fucksynth/fuckgram/releases/latest).
+> release is [7.5.1.1](https://github.com/fucksynth/fuckgram/releases/latest).
 > no macos builds yet, sorry.
 
 ## download
