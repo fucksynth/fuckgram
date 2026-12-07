@@ -2,141 +2,151 @@
 
 <img src="Telegram/Resources/art/icon256.png" width="96" align="right" alt="fuckgram icon">
 
-[ English | [Русский](README-RU.md) ]
+[ english | [русский](README-RU.md) ]
 
-fuckgram is a Telegram Desktop client with Lua plugins. It is built on
-[Telegram Desktop](https://github.com/telegramdesktop/tdesktop) 7.5.1 and
-includes everything from [AyuGram Desktop](https://github.com/AyuGram/AyuGramDesktop).
+fuckgram is a telegram client for your pc with lua plugins. it's built on
+[telegram desktop](https://github.com/telegramdesktop/tdesktop) 7.5.1 and
+packs everything from [ayugram desktop](https://github.com/AyuGram/AyuGramDesktop).
 
-[![Windows](https://github.com/fucksynth/fuckgram/actions/workflows/win.yml/badge.svg?branch=release)](https://github.com/fucksynth/fuckgram/actions/workflows/win.yml)
-[![Linux](https://github.com/fucksynth/fuckgram/actions/workflows/linux.yml/badge.svg?branch=release)](https://github.com/fucksynth/fuckgram/actions/workflows/linux.yml)
-[![Release](https://img.shields.io/github/v/release/fucksynth/fuckgram?label=release)](https://github.com/fucksynth/fuckgram/releases/latest)
+[![windows](https://github.com/fucksynth/fuckgram/actions/workflows/win.yml/badge.svg?branch=release)](https://github.com/fucksynth/fuckgram/actions/workflows/win.yml)
+[![linux](https://github.com/fucksynth/fuckgram/actions/workflows/linux.yml/badge.svg?branch=release)](https://github.com/fucksynth/fuckgram/actions/workflows/linux.yml)
+[![release](https://img.shields.io/github/v/release/fucksynth/fuckgram?label=release)](https://github.com/fucksynth/fuckgram/releases/latest)
 
-News: [@fuckgramdesktop](https://t.me/fuckgramdesktop) ·
-Plugins: [@fuckgramplugins](https://t.me/fuckgramplugins) ·
-[Official plugins](https://github.com/fucksynth/fuckgram-plugins)
+news: [@fuckgramdesktop](https://t.me/fuckgramdesktop) ·
+plugins: [@fuckgramplugins](https://t.me/fuckgramplugins) ·
+[official plugins](https://github.com/fucksynth/fuckgram-plugins)
 
-> We build for Windows 10 and newer and for Linux, both x64 (Qt 6). The
-> current release is [7.5.1](https://github.com/fucksynth/fuckgram/releases/latest).
-> There are no macOS builds yet.
+> we ship builds for windows 10+ and linux, both x64 (qt 6). the freshest
+> release is [7.5.1](https://github.com/fucksynth/fuckgram/releases/latest).
+> no macos builds yet, sorry.
 
-## Download
+## download
 
-Download the `win-x64` zip from
-[Releases](https://github.com/fucksynth/fuckgram/releases/latest) and put
-`fuckgram.exe` into a folder of its own: the client keeps its data next to
+grab the `win-x64` zip from
+[releases](https://github.com/fucksynth/fuckgram/releases/latest) and drop
+`fuckgram.exe` into its own folder: the client keeps its data right next to
 the exe.
 
-After that you don't need to download anything by hand. Once a day the
-client checks for a new stable release, downloads it in the background and
-installs it only if the archive matches its SHA-256 and our Ed25519
-signature. When it's ready you'll see "Update fuckgram" under the chat
-list, and after the restart a short "What's new". The update state, a
-check button and the on/off switch are in fuckgram Preferences → Updates.
-Pre-releases are never offered.
+that's it, no more manual downloads. once a day the client checks for a new
+stable release, pulls it in the background and installs it only if the
+archive matches its sha-256 and our ed25519 signature. when it's ready,
+"update fuckgram" pops up under the chat list, and after the restart you get
+a short "what's new". the status, the check button and the on/off switch
+live in fuckgram preferences → updates. pre-releases never get pushed to you.
 
-### Linux
+### linux
 
-Download the `linux-x64.tar.gz` from
-[Releases](https://github.com/fucksynth/fuckgram/releases/latest), unpack
-it and run `./fuckgram`. It works on distributions with glibc 2.28 or newer
-(almost any from 2019 on), under X11 and Wayland. The Linux build doesn't
-update itself yet: take new versions from Releases, fuckgram Preferences →
-Updates opens the page.
+grab the `linux-x64.tar.gz` from
+[releases](https://github.com/fucksynth/fuckgram/releases/latest), unpack it
+and run `./fuckgram`. you need glibc 2.28 or newer, so pretty much any distro
+from 2019 on. the linux build is brand new: if something's broken, drop us an
+[issue](https://github.com/fucksynth/fuckgram/issues). it doesn't update
+itself yet, so new versions are on you: fuckgram preferences → updates opens
+the releases page.
 
-## What's inside
+## what's inside
 
-All of AyuGram Desktop: ghost mode, message history and anti-recall,
-streamer mode, the translator, fonts and appearance settings, local
-Telegram Premium features. On top of that we added plugins.
+all the ayugram goodies: ghost mode, message history and anti-recall,
+streamer mode, the translator, fonts and looks, local telegram premium
+features. and here's what we put on top.
 
-### Lua 5.4 plugins
+### our own stuff
 
-A plugin can hook into about 90 places in the client: new, outgoing,
-edited, deleted, forwarded and read messages; reactions, polls, bot
-buttons, uploads and downloads; the message field as you type and paste;
-typing, chat reads, stories, archiving, muting and pinning; incoming calls;
-the menus of messages, chats, profiles, the send button and the main menu;
-any settings section; the text shown in chats and the chat list; links,
-the player, the theme, the window, the connection; and raw MTProto
-requests, responses and updates. Plugins can also show the cover of the
-playing track and know where the mouse is.
+- **quick actions** (`ctrl+k`): actions, plugins, accounts and chats in one
+  search. pick your own keys and one of four looks.
+- **private notes** about people and chats. they stay on your pc and never
+  get sent anywhere.
+- **saved history search**: dig through deleted and edited messages by chat
+  and date.
+- **backup** of fuckgram settings and plugins to saved messages, as one
+  `.fgbackup` file.
+- **12 app icons** to choose from (fuckgram preferences → appearance → app icon).
 
-What a plugin can do:
+### lua 5.4 plugins
 
-- **Interface.** Its own settings page (switches, choices, inputs, sliders,
-  nested pages), menu items with icons anywhere, dialogs and toasts, and
-  its own drawing: a canvas for rows and floating panels over the window.
-- **API.** Send, edit and delete messages (Markdown and HTML); work with
-  chats, users, the message field and the music player; keep its own
-  settings and files; timers, JSON, HTTPS to the hosts it declared,
-  coroutines; and any API method through `tg.invoke`, with a TL codec of the
-  client's layer.
-- **Translations.** `locales/<language>.json` with `plugin.t()` (plural
-  forms included), plus translated names and descriptions in the manifest,
-  so a plugin follows the interface language.
+a plugin can hook into about 90 spots in the client:
 
-A plugin is someone else's code running inside your Telegram, so we keep
-it on a short leash:
+- messages: new, outgoing, edited, deleted, forwarded and read
+- reactions, polls, bot buttons, uploads and downloads
+- the message field while you type and paste
+- typing, chat reads, stories, archiving, muting and pinning
+- incoming calls
+- menus of messages, chats, profiles, the send button and the main menu
+- any settings section, plus the text in chats and in the chat list
+- links, the player, the theme, the window, the connection
+- raw mtproto requests, responses and updates
 
-- Each plugin runs in its own Lua state. There are no processes, no `load`,
-  no `debug`, no bytecode, and no files except its own data folder.
-- Every call has a time limit: 50 ms for the send filter, 200 ms for
-  events, 1 s for menu clicks. Memory is capped at 64 MB, and a plugin that
-  fails 5 times is stopped.
-- The manifest lists permissions, and the code is checked when the plugin
-  is imported. If it uses more or less than it declares, it isn't installed.
-- Payments, Stars, gifts, logins, sessions, the password, Telegram Passport
-  and account deletion always wait for you to press "Allow" when a plugin
-  asks for them.
-- Watching your accounts (logins, logouts, switching accounts, sign-ins
-  from other devices) needs a separate permission. The client shows it in
-  red as especially dangerous and doesn't recommend such plugins.
-- If the client crashes while plugins are starting, safe mode is turned on.
+it can also show the cover of the playing track and knows where your mouse is.
 
-Plugins are managed in Settings → Plugins, and the same page opens from
-the side menu and from fuckgram settings. Each one has a card with its
-icon, version and permissions, and from there you can turn it on or off,
-open its settings and journal, share it or delete it. Plugin authors also
-get a developer mode that reloads plugin folders on save.
+what a plugin can do:
 
-The plugin catalog shows our verified channel plus any channels you add
-yourself, with categories, search and updates.
-You can also just open a `.flua` file in any chat.
+- **interface.** its own settings page (switches, choices, inputs, sliders,
+  nested pages), menu items with icons anywhere, commands in quick actions,
+  dialogs and toasts, and its own drawing: a canvas for rows and floating
+  panels over the window.
+- **api.** send, edit and delete messages (markdown and html); work with
+  chats, users, the message field and the music player; keep its own settings
+  and files; timers, json, https to the hosts it declared, coroutines; and any
+  api method through `tg.invoke`, with a tl codec of the client's layer.
+- **translations.** `locales/<language>.json` with `plugin.t()` (plural forms
+  included), plus translated names and descriptions in the manifest, so a
+  plugin speaks the same language as the interface.
 
-### Other things
+a plugin is someone else's code inside your telegram, so we keep it on a
+short leash:
 
-- 12 app icons to choose from (fuckgram Preferences → Appearance → App icon).
+- each plugin sits in its own lua state. no processes, no `load`, no `debug`,
+  no bytecode, and no files except its own data folder.
+- every call has a time limit: 50 ms for the send filter, 200 ms for events,
+  1 s for menu clicks. memory is capped at 64 mb. crash 5 times and it's
+  stopped.
+- permissions are listed in the manifest, and the code gets checked on
+  import. uses more or less than it declared? it won't install.
+- payments, stars, gifts, logins, sessions, the password, telegram passport
+  and account deletion always wait until you hit "allow".
+- watching your accounts (logins, logouts, switching, sign-ins from other
+  devices) needs a separate permission. the client paints it red as extra
+  dangerous and doesn't recommend such plugins.
+- if the client crashes while plugins are starting, safe mode kicks in.
 
-## Plugins
+all of it lives in settings → plugins, and you can also get there from the
+side menu and fuckgram settings. every plugin has a card with its icon,
+version and permissions: turn it on or off, open its settings and journal,
+share it or delete it. for authors there's a developer mode that reloads
+plugin folders on save.
 
-Our plugins live in
+the catalog shows our verified channel plus any channels you add yourself,
+with categories, search and updates. or just open a `.flua` file in any chat.
+
+## plugins
+
+our plugins live in
 [fucksynth/fuckgram-plugins](https://github.com/fucksynth/fuckgram-plugins)
-and in [@fuckgramplugins](https://t.me/fuckgramplugins), and the catalog in
-the client shows them. A few of them:
+and [@fuckgramplugins](https://t.me/fuckgramplugins), and the catalog in the
+client shows them too. a few of them:
 
-| Plugin | What it does |
+| plugin | what it does |
 |---|---|
-| Material Player | the music player as a Material 3 card over the window, with the track cover |
-| Pixel Cat | a pixel cat of 8 breeds walks around the window; pet it, carry it with the mouse |
-| Snowfall | snow over the window that piles up at the bottom; the mouse knocks it off |
-| Reminders | `/remind 18:30 call mom`, with snooze buttons |
-| Pomodoro | a round focus timer over the window |
-| Text Tools | `/up`, `/mock`, `/flip`, `/spoiler` and neat typography |
-| Dice | `/roll 2d6+3`, `/coin`, `/pick`, `/8ball` |
-| Link Cleaner | strips trackers (`utm_*`, `fbclid`, `si`…) from links you send |
-| Calculator | `2+2*2=` is sent as `2+2*2 = 6` |
-| Exchange Rates | `/cur 100 usd rub` sends the amount at today's rate |
-| Keyboard Layout | fixes text typed in the wrong keyboard layout |
-| Auto-Reply | answers private chats while you are away |
-| API Showcase | every kind of page, menu and drawing a plugin can make |
+| material player | the music player as a material 3 card over the window, with the track cover |
+| pixel cat | a pixel cat of 8 breeds strolls around the window; pet it, carry it with the mouse |
+| snowfall | snow over the window that piles up at the bottom; knock it off with the mouse |
+| reminders | `/remind 18:30 call mom`, with snooze buttons |
+| pomodoro | a round focus timer over the window |
+| text tools | `/up`, `/mock`, `/flip`, `/spoiler` and neat typography |
+| dice | `/roll 2d6+3`, `/coin`, `/pick`, `/8ball` |
+| link cleaner | strips trackers (`utm_*`, `fbclid`, `si`…) from links you send |
+| calculator | `2+2*2=` is sent as `2+2*2 = 6` |
+| exchange rates | `/cur 100 usd rub` sends the amount at today's rate |
+| keyboard layout | fixes text typed in the wrong keyboard layout |
+| auto-reply | answers private chats while you're afk |
+| api showcase | every kind of page, menu and drawing a plugin can make |
 
-If you want to write your own, the examples (hello, weather, raw, selftest)
-in [examples/plugins](examples/plugins) are a good place to start.
+wanna write your own? start with the examples (hello, weather, raw, selftest)
+in [examples/plugins](examples/plugins).
 
-## Writing a plugin
+## writing a plugin
 
-A plugin is a folder with `manifest.json`, `init.lua` and, if it has
+a plugin is a folder with `manifest.json`, `init.lua` and, if it has
 translations, `locales/`:
 
 ```lua
@@ -154,44 +164,42 @@ plugin.menu{
 }
 ```
 
-Pack it with `python tools/flua_pack.py <folder>`. The API, permissions,
-pages, translations and the catalog are covered in
-[docs/plugins.md](docs/plugins.md), and there are type definitions for
-editors in [docs/sdk/fuckgram.lua](docs/sdk/fuckgram.lua).
+pack it with `python tools/flua_pack.py <folder>`. the api, permissions,
+pages, translations and the catalog are all in
+[docs/plugins.md](docs/plugins.md), and type definitions for your editor are
+in [docs/sdk/fuckgram.lua](docs/sdk/fuckgram.lua).
 
-## Building
+## building
 
-- [Windows](docs/building-win.md)
-- [Linux](docs/building-linux.md)
-- [macOS](docs/building-mac.md)
-- [How we make a release](docs/releasing.md)
+- [windows](docs/building-win.md)
+- [linux](docs/building-linux.md)
+- [macos](docs/building-mac.md)
+- [how we make a release](docs/releasing.md)
 
-You'll need your own [API credentials](docs/api_credentials.md). The main
-branch is `release`, and it builds the Release client. Ongoing work goes
-into `dev`, which builds Debug.
+you'll need your own [api credentials](docs/api_credentials.md). the main
+branch is `release`, it builds the release client. fresh work lands in `dev`,
+which builds debug.
 
-## Security
+## security
 
-If you found a vulnerability, please report it privately as described in
-[SECURITY.md](SECURITY.md). The same file explains how updates and the
-plugin catalog are signed.
+found a hole? please report it privately, [SECURITY.md](SECURITY.md) explains
+how. it also covers how updates and the plugin catalog are signed.
 
-## License
+## license
 
-GPL-3.0, see [LICENSE](LICENSE). fuckgram is a fork, and the original
-copyright notices of Telegram Desktop and AyuGram Desktop stay in their
-files.
+gpl-3.0, see [LICENSE](LICENSE). fuckgram is a fork, and the original
+copyright notices of telegram desktop and ayugram desktop stay in their files.
 
-## Thanks
+## thanks
 
-- [AyuGram Desktop](https://github.com/AyuGram/AyuGramDesktop) by Radolyn Labs,
-  which this client is based on
-- [Telegram Desktop](https://github.com/telegramdesktop/tdesktop)
-- [exteraGram](https://github.com/exteraSquad/exteraGram) and
-  [exDesktop](https://github.com/metawka/exDesktop): their plugin hooks and
+- [ayugram desktop](https://github.com/AyuGram/AyuGramDesktop) by radolyn labs,
+  the base of this client
+- [telegram desktop](https://github.com/telegramdesktop/tdesktop)
+- [exteragram](https://github.com/exteraSquad/exteraGram) and
+  [exdesktop](https://github.com/metawka/exDesktop): their plugin hooks and
   catalog showed us the way
-- The clients AyuGram credits: [Kotatogram](https://github.com/kotatogram/kotatogram-desktop),
-  [64Gram](https://github.com/TDesktop-x64/tdesktop),
-  [Forkgram](https://github.com/forkgram/tdesktop)
-- Libraries: [Lua](https://www.lua.org), [JSON for Modern C++](https://github.com/nlohmann/json),
-  [SQLite](https://github.com/sqlite/sqlite), [sqlite_orm](https://github.com/fnc12/sqlite_orm)
+- the clients ayugram credits: [kotatogram](https://github.com/kotatogram/kotatogram-desktop),
+  [64gram](https://github.com/TDesktop-x64/tdesktop),
+  [forkgram](https://github.com/forkgram/tdesktop)
+- libraries: [lua](https://www.lua.org), [json for modern c++](https://github.com/nlohmann/json),
+  [sqlite](https://github.com/sqlite/sqlite), [sqlite_orm](https://github.com/fnc12/sqlite_orm)
