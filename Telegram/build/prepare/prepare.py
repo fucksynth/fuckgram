@@ -1206,16 +1206,19 @@ stage('regex', """
     git clone -b boost-1.83.0 https://github.com/boostorg/regex.git
 """)
 
+# FFmpeg 8.1.4, ahead of Telegram Desktop (CVE-2026-145314). It has all of
+# patches/ffmpeg except these three. Keep in sync with centos_env/Dockerfile.
 stage('ffmpeg', """
     git clone -b release/8.1 https://github.com/FFmpeg/FFmpeg.git ffmpeg
     cd ffmpeg
-    git checkout e22a4510c982b048945052bd6a503475014b7ba0
+    git checkout b591b1fc0f69af869a2462963b96ef8aeeb456b6
 depends:cache_keys/opus
-depends:patches/ffmpeg/*.patch
-win:
-    for /f "delims=" %%i in ('dir /b /a-d /on ..\\patches\\ffmpeg\\*.patch') do (git apply "..\\patches\\ffmpeg\\%%i" || exit /b 1)
-mac:
-    find ../patches/ffmpeg -type f -name '*.patch' -print0 | sort -z | xargs -0 git apply
+depends:patches/ffmpeg/0002-append-mov-pssh-side-data-in-linear-time.patch
+depends:patches/ffmpeg/0014-parse-vorbis-extradata-once.patch
+depends:patches/ffmpeg/0018-allow-ffnvcodec-on-any-target.patch
+    git apply ../patches/ffmpeg/0002-append-mov-pssh-side-data-in-linear-time.patch
+    git apply ../patches/ffmpeg/0014-parse-vorbis-extradata-once.patch
+    git apply ../patches/ffmpeg/0018-allow-ffnvcodec-on-any-target.patch
 win:
 depends:patches/ffmpeg.patch
     git apply ../patches/ffmpeg.patch

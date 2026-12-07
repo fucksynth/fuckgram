@@ -646,9 +646,11 @@ RUN --mount=type=cache,target=/var/cache/ccache <<EOF
 git init FFmpeg
 cd FFmpeg
 git remote add origin https://github.com/FFmpeg/FFmpeg.git
-git fetch --depth=1 origin e22a4510c982b048945052bd6a503475014b7ba0
+git fetch --depth=1 origin b591b1fc0f69af869a2462963b96ef8aeeb456b6
 git reset --hard FETCH_HEAD
-find ../patches/ffmpeg -type f -name '*.patch' -print0 | sort -z | xargs -r0 git apply
+git apply ../patches/ffmpeg/0002-append-mov-pssh-side-data-in-linear-time.patch
+git apply ../patches/ffmpeg/0014-parse-vorbis-extradata-once.patch
+git apply ../patches/ffmpeg/0018-allow-ffnvcodec-on-any-target.patch
 ./configure \
 	--extra-cflags="-fno-lto" \
 	--extra-cxxflags="-fno-lto" \
