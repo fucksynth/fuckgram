@@ -1,0 +1,42 @@
+name: Deps
+
+# Once a week: the libraries of the build (prepare.py, qt_version.py) are
+# checked for known holes (osv.dev) and newer releases, and Telegram
+# Desktop for a newer base. The findings go to the "deps" issue, which is
+# closed when all is clear. Never touches the code or the builds.
+on:
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+  push:
+    branches:
+      - release
+    paths:
+      - 'Telegram/build/prepare/prepare.py'
+      - 'Telegram/build/qt_version.py'
+      - 'tools/deps/**'
+      - '.github/workflows/deps.yml'
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: deps
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Libraries
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Clone.
+        uses: actions/checkout@v7
+
+      - name: Check.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 tools/deps/check_deps.py --warn
+          python3 tools/deps/check_deps.py --issue
