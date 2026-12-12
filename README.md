@@ -40,9 +40,9 @@ grab the `linux-x64.tar.gz` from
 [releases](https://github.com/fucksynth/fuckgram/releases/latest), unpack it
 and run `./fuckgram`. you need glibc 2.28 or newer, so pretty much any distro
 from 2019 on. the linux build is brand new: if something's broken, drop us an
-[issue](https://github.com/fucksynth/fuckgram/issues). it doesn't update
-itself yet, so new versions are on you: fuckgram preferences → updates opens
-the releases page.
+[issue](https://github.com/fucksynth/fuckgram/issues). it updates itself like
+the windows one, as long as the folder it lives in is writable for you. builds
+before 7.5.3 can't do that yet: grab the next one by hand once.
 
 ## what's inside
 

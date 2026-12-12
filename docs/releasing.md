@@ -21,13 +21,15 @@ Nothing reaches users until we publish a release by hand.
    before step 1), otherwise from up to 40 latest commits since the last
    release. An older draft of the same version is replaced.
 3. Download the zip from the draft and try it.
-4. **Sign it** on the releaser's machine, where the key is. The key never
+4. **Sign it** on the releaser's machine, where the key is, after the Linux
+   workflow has added its `linux-x64.tar.gz` to the draft. The key never
    goes to GitHub.
 
        GH_TOKEN=... python tools/release-sign/sign_release.py 7.2.10 <release key .pem>
 
-   The script downloads the draft's zip, signs it with Ed25519 and uploads
-   `<zip>.sig` to the draft. Clients install only an archive with a
+   The script downloads the draft's Windows zip and Linux tar.gz, signs each
+   with Ed25519 and uploads `<archive>.sig` next to it. Run it again if an
+   archive was replaced. Clients install only an archive with a
    matching signature, so a release made by someone who got into the
    account won't install. The public half of the key is `kReleasePublicKey`
    in `Telegram/SourceFiles/fuckgram/fuckgram_updater.cpp`.
@@ -45,7 +47,9 @@ You can also make a release without the workflow. It needs:
 
 - a zip with `win` and `x64` in its name, containing `fuckgram.exe` from a
   stamped Release build (at the top or in a folder);
-- its `<zip>.sig`, made by `sign_release.py`;
+- a tar.gz with `linux` and `x64` in its name, containing the `fuckgram`
+  binary of a stamped Linux Release build, for Linux clients;
+- a `<archive>.sig` for each, made by `sign_release.py`;
 - a tag on the commit the exe was built from.
 
 ## How the client decides
