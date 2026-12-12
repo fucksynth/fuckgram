@@ -35,6 +35,8 @@ https://github.com/fucksynth/fuckgram/blob/main/LICENSE
 #include "ui/widgets/discrete_sliders.h"
 #include "ui/widgets/multi_select.h"
 #include "ui/wrap/vertical_layout.h"
+#include "core/file_utilities.h"
+#include "plugins/runtime/flua_runtime.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
 #include "styles/style_basic.h"
@@ -43,6 +45,10 @@ https://github.com/fucksynth/fuckgram/blob/main/LICENSE
 #include "styles/style_widgets.h"
 
 #include <QtCore/QDateTime>
+#include <QtCore/QFile>
+#include <QtCore/QJsonArray>
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonObject>
 #include <QtCore/QLocale>
 
 namespace Fuckgram {
@@ -445,6 +451,10 @@ private:
 	void loadMore();
 	void applyPage(int requestId, AyuDatabase::SavedSearchPage &&page);
 	void choose(not_null<const Entry*> entry);
+	void exportAll();
+	void exportTo(
+		const QString &path,
+		std::vector<AyuDatabase::SavedSearchRow> &&rows);
 	[[nodiscard]] std::unique_ptr<Entry> prepareEntry(
 		AyuDatabase::SavedSearchRow &&row) const;
 	[[nodiscard]] AyuDatabase::SavedSearchRequest firstRequest() const;
@@ -486,6 +496,9 @@ void SavedSearchBox::prepare() {
 
 	setTitle(tr::fg_saved_search());
 	addButton(tr::lng_close(), [=] { closeBox(); });
+	addLeftButton(
+		rpl::single(Plugins::Flua::Translated("Save to file", "Выгрузить")),
+		[=] { exportAll(); });
 
 	const auto top = Ui::CreateChild<Ui::VerticalLayout>(this);
 	_select = top->add(object_ptr<Ui::MultiSelect>(
@@ -723,6 +736,107 @@ std::unique_ptr<Entry> SavedSearchBox::prepareEntry(
 			&result->matched),
 		kSnippetOptions);
 	return result;
+}
+
+void SavedSearchBox::exportAll() {
+	// What the box finds now: the same search, chat, kind and period.
+	const auto request = firstRequest();
+	const auto userId = _userId;
+	const auto weak = base::make_weak(this);
+	const auto name = u"saved_history_%1.txt"_q.arg(
+		QDateTime::currentDateTime().toString(u"yyyy-MM-dd_HH-mm"_q));
+	FileDialog::GetWritePath(
+		this,
+		Plugins::Flua::Translated("Save to file", "Выгрузить"),
+		u"Text (*.txt);;JSON (*.json)"_q,
+		name,
+		[=](QString &&path) {
+			if (path.isEmpty()) {
+				return;
+			}
+			crl::async([=] {
+				constexpr auto kPage = 500;
+				constexpr auto kMaxRows = 200000;
+				auto rows = std::vector<AyuDatabase::SavedSearchRow>();
+				auto next = request;
+				while (int(rows.size()) < kMaxRows) {
+					auto page = AyuDatabase::searchSavedMessages(
+						userId,
+						next,
+						kPage);
+					for (auto &row : page.rows) {
+						rows.push_back(std::move(row));
+					}
+					if (page.finished || page.rows.empty()) {
+						break;
+					}
+					next = std::move(page.next);
+				}
+				crl::on_main([=, rows = std::move(rows)]() mutable {
+					if (const auto strong = weak.get()) {
+						strong->exportTo(path, std::move(rows));
+					}
+				});
+			});
+		});
+}
+
+void SavedSearchBox::exportTo(
+		const QString &path,
+		std::vector<AyuDatabase::SavedSearchRow> &&rows) {
+	const auto json = path.endsWith(u".json"_q, Qt::CaseInsensitive);
+	const auto unknown = tr::fg_saved_search_unknown_chat(tr::now);
+	const auto dateTime = [](int date) {
+		return base::unixtime::parse(date).toString(
+			u"yyyy-MM-dd HH:mm:ss"_q);
+	};
+	auto lines = QStringList();
+	auto list = QJsonArray();
+	for (const auto &row : rows) {
+		const auto chat = ResolveDialog(_session, row.dialogId);
+		const auto sender = ResolveSender(_session, row.fromId);
+		const auto chatName = chat ? PeerName(chat) : unknown;
+		const auto senderName = sender ? PeerName(sender) : QString();
+		const auto text = QString::fromStdString(row.text);
+		if (json) {
+			auto object = QJsonObject();
+			object.insert(u"kind"_q, row.deleted ? u"deleted"_q : u"edited"_q);
+			object.insert(u"chat"_q, chatName);
+			object.insert(u"chat_id"_q, QString::number(row.dialogId));
+			object.insert(u"from"_q, senderName);
+			object.insert(u"from_id"_q, QString::number(row.fromId));
+			object.insert(u"message_id"_q, row.messageId);
+			object.insert(u"date"_q, dateTime(row.date));
+			object.insert(
+				row.deleted ? u"deleted_at"_q : u"edited_at"_q,
+				dateTime(row.eventDate ? row.eventDate : row.date));
+			object.insert(u"text"_q, text);
+			list.push_back(object);
+		} else {
+			const auto kind = row.deleted
+				? Plugins::Flua::Translated("deleted", "удалено")
+				: Plugins::Flua::Translated("before edit", "до правки");
+			lines.push_back(u"[%1] %2%3 (%4)\n%5\n"_q
+				.arg(dateTime(row.date))
+				.arg(chatName)
+				.arg(senderName.isEmpty() ? QString() : (u" / "_q + senderName))
+				.arg(kind)
+				.arg(text));
+		}
+	}
+	auto file = QFile(path);
+	const auto bytes = json
+		? QJsonDocument(list).toJson(QJsonDocument::Indented)
+		: lines.join(u'\n').toUtf8();
+	if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size()) {
+		showToast(Plugins::Flua::Translated(
+			"Could not write the file.",
+			"Не удалось записать файл."));
+		return;
+	}
+	showToast(Plugins::Flua::Translated(
+		"Saved: %1",
+		"Выгружено: %1").arg(rows.size()));
 }
 
 void SavedSearchBox::choose(not_null<const Entry*> entry) {

@@ -21,6 +21,9 @@ https://github.com/fucksynth/fuckgram/blob/main/LICENSE
 #include "fuckgram/backup/fuckgram_backup.h"
 #include "fuckgram/notes/fuckgram_notes_ui.h"
 #include "fuckgram/saved_search/saved_search_box.h"
+#include "history/history.h"
+#include "info/downloads/info_downloads_widget.h"
+#include "menu/menu_mark_as_read.h"
 #include "plugins/runtime/flua_runtime.h"
 #include "data/data_session.h"
 #include "dialogs/dialogs_main_list.h"
@@ -172,6 +175,100 @@ void RegisterBuiltIns() {
 		.icon = &st::menuIconSavedMessages,
 		.callback = [](Controller controller) {
 			controller->showPeerHistory(controller->session().user()->id);
+		},
+	});
+	Register({
+		.id = u"chat.jump_to_date"_q,
+		.title = [] {
+			return Plugins::Flua::Translated(
+				"Jump to date",
+				"Перейти к дате");
+		},
+		.keywords = Words({
+			"date", "calendar", "jump", "day", "go to",
+			"дата", "календарь", "перейти", "день", "число" }),
+		.icon = &st::menuIconSchedule,
+		.callback = [](Controller controller) {
+			if (const auto history = controller->activeChatCurrent().history()) {
+				controller->showCalendar({
+					.chat = Dialogs::Key(history),
+					.date = QDate::currentDate(),
+				});
+			}
+		},
+		.available = [](Controller controller) {
+			return controller->activeChatCurrent().history() != nullptr;
+		},
+	});
+	Register({
+		.id = u"chat.mark_read"_q,
+		.title = [] { return tr::lng_context_mark_read(tr::now); },
+		.keywords = Words({
+			"read", "mark", "unread",
+			"прочитать", "прочитано", "непрочитанные", "отметить" }),
+		.icon = &st::menuIconMarkRead,
+		.callback = [](Controller controller) {
+			if (const auto thread = controller->activeChatCurrent().thread()) {
+				MarkAsReadMenu::MarkAsReadThread(thread);
+			}
+		},
+		.available = [](Controller controller) {
+			const auto thread = controller->activeChatCurrent().thread();
+			return thread && MarkAsReadMenu::IsUnreadThread(thread);
+		},
+	});
+	Register({
+		.id = u"app.mark_all_read"_q,
+		.title = [] { return tr::lng_context_mark_read_all(tr::now); },
+		.keywords = Words({
+			"read all", "mark all", "unread",
+			"прочитать все", "прочитать всё", "отметить все", "непрочитанные" }),
+		.icon = &st::menuIconMarkRead,
+		.callback = [](Controller controller) {
+			// Many chats at once: asked first, as the chat list menu does
+			// for a lot of messages.
+			const auto session = &controller->session();
+			controller->show(Ui::MakeConfirmBox({
+				.text = Plugins::Flua::Translated(
+					"Mark all chats as read?",
+					"Отметить все чаты прочитанными?"),
+				.confirmed = [=](Fn<void()> close) {
+					MarkAsReadMenu::MarkAsReadChatList(
+						session->data().chatsList());
+					close();
+				},
+				.confirmText = tr::lng_context_mark_read_all(tr::now),
+			}));
+		},
+	});
+	Register({
+		.id = u"app.folder_tabs_left"_q,
+		.title = [] { return tr::lng_filters_vertical(tr::now); },
+		.keywords = Words({
+			"folders", "tabs", "top", "left", "sidebar",
+			"папки", "вкладки", "сверху", "слева", "панель" }),
+		.icon = &st::menuIconShowInFolder,
+		.callback = [](Controller controller) {
+			auto &settings = Core::App().settings();
+			const auto now = settings.chatFiltersHorizontal();
+			settings.setChatFiltersHorizontal(!now);
+			Core::App().saveSettingsDelayed();
+			ShowState(controller, tr::lng_filters_vertical(tr::now), now);
+		},
+		.toggled = [](Controller) {
+			return !Core::App().settings().chatFiltersHorizontal();
+		},
+	});
+	Register({
+		.id = u"app.downloads"_q,
+		.title = [] { return tr::lng_downloads_section(tr::now); },
+		.keywords = Words({
+			"downloads", "downloaded", "files", "recent files",
+			"загрузки", "скачанные", "файлы", "последние файлы" }),
+		.icon = &st::menuIconDownload,
+		.callback = [](Controller controller) {
+			controller->showSection(
+				Info::Downloads::Make(controller->session().user()));
 		},
 	});
 	Register({
