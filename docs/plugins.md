@@ -67,6 +67,7 @@ turns plugins on and off and opens the plugins folder.
     "description": "What it does, in a sentence or two.",
     "icon": "resources/icon.png",
     "api": { "min": 1, "max": 1 },
+    "client": { "min": "7.5.3" },
     "entry": "init.lua",
     "categories": ["tools"],
     "permissions": ["messages.send", "ui", "storage"]
@@ -75,6 +76,12 @@ turns plugins on and off and opens the plugins folder.
 
 `icon` is optional: a square PNG or JPEG in the package, up to 1024×1024
 (without it the card shows the first letter of the name).
+
+`client.min` is optional: the oldest fuckgram the plugin works on. An
+older client does not load the plugin and says which version to update to,
+instead of rejecting functions it does not know yet. Put the version that
+brought the newest function you use; without it the plugin loads on any
+client that knows all its functions.
 
 `categories` is optional too: the plugin catalog sorts plugins by them.
 Known ones are `appearance`, `chats`, `media`, `privacy`, `tools`,
@@ -127,7 +134,7 @@ Settings → Plugins → Plugin engine:
 | Lua | Permission | What it does |
 |---|---|---|
 | `plugin.on("message.new", fn(msg))` | `messages.read` | new incoming message; for a service message (pin, join, call...) `msg.service` is the name of its action, e.g. `messageActionPinMessage` |
-| `plugin.on("message.send", fn(draft))` | `messages.send` | outgoing text: `draft.peer`, `draft.text`, `draft.reply_to`, `draft.schedule` (unixtime, scheduled messages only), `draft.silent`; return `false` to cancel, a string to replace, `nil` to keep |
+| `plugin.on("message.send", fn(draft))` | `messages.send` | outgoing text: `draft.peer`, `draft.text`, `draft.entities` (its formatting, see [Formatting](#formatting-of-outgoing-text)), `draft.reply_to`, `draft.schedule` (unixtime, scheduled messages only), `draft.silent`; return `false` to cancel, a string or `{ text, entities }` to replace, `nil` to keep |
 | `plugin.on("app.state", fn(state))` | — | `started`, `active`, `inactive`, `stopping` |
 | `plugin.on("url.open", fn(link))` | `links` | `link.url`, `link.local` (tg://); return `true` to handle it instead of the client |
 | `plugin.on("action", fn(action))` | `actions` | `action.type`: `reply`, `reaction`, `call`, `transcribe`, `notification`, `player.next`, `player.previous`, `player.stop`, `play`, `file.open`, `select`, `message.menu`, `header.click`; return `false` to cancel |
@@ -193,6 +200,32 @@ has 50 ms, like `message.send`; anything longer belongs in
 `tg.timer.after`. What plugins do through `tg.messages.*` skips these
 filters, so a plugin never has to answer its own edit or delete.
 
+### Formatting of outgoing text
+
+`draft.entities` lists the formatting of `draft.text`:
+`{ type, from, to, data }`, where `from` and `to` are byte positions as in
+`string.sub(draft.text, from, to)`. Types: `bold`, `italic`, `underline`,
+`strikethrough`, `spoiler`, `code`, `pre` (`data` is the language),
+`blockquote`, `text_link` (`data` is the link), `text_mention`,
+`custom_emoji` (`data` is its id), `marked`, `subscript`, `superscript`.
+
+Return a plain string and the formatting stays on the parts of the text
+that did not change: a bold word stays bold when a link next to it is
+cleaned. Return `{ text = ..., entities = { ... } }` to set the
+formatting yourself; types the client does not know and parts outside the
+text are skipped. The same goes for the text a `message.edit.send` filter
+returns.
+
+```lua
+plugin.on("message.send", function(draft)
+    -- "hello" in bold at the start of every message
+    return {
+        text = "hello " .. draft.text,
+        entities = { { type = "bold", from = 1, to = 5 } },
+    }
+end)
+```
+
 `message` in a table is a message as in `message.new` (`{ id, peer, from,
 text, out, date }`), present while the message is loaded.
 
@@ -209,7 +242,7 @@ text, out, date }`), present while the message is loaded.
 | `media.send` | `messages.send` | `peer`, `kind` (`sticker`, `gif`, `video`, `round`, `voice`, `audio`, `file`, `photo`, `dice`), `document`, `name`, `emoji` | **filter** |
 | `inline.send` | `messages.send` | `peer`, `bot`, `query_id`, `id`, `title`, `description`, `url`, `document` | **filter** |
 | `message.forward` | `messages.send` | `peer` (where to), `from`, `ids`, `drop_author`, `drop_captions` | **filter** |
-| `message.edit.send` | `messages.send` | `peer`, `id`, `text`, `message` | **filter**; a string is sent instead (as plain text), `""` cancels |
+| `message.edit.send` | `messages.send` | `peer`, `id`, `text`, `message` | **filter**; a string is sent instead (the formatting stays on the unchanged parts), `""` cancels |
 | `message.delete.request` | `actions` | `messages` — `{ peer, id }`, `revoke` (for everyone) | **filter** |
 | `poll.vote` | `actions` | `peer`, `id`, `question`, `answers` (texts), `options` (numbers from 1), `retract` | **filter** |
 | `bot.button` | `actions` | `peer`, `id`, `bot`, `type` (`text`, `url`, `callback`, `game`, `web_app`, `switch_inline`, `request_phone`, `copy`...), `text`, `data` (bytes), `url` | **filter** |

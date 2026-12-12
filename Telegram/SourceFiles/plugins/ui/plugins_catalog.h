@@ -13,4 +13,8 @@ namespace Settings {
 // Settings > Plugins > Plugin catalog: verified and own channels.
 [[nodiscard]] Type PluginsCatalogId();
 
+// Once a day looks at the signed list of the official catalog and says
+// when installed plugins have newer versions there.
+void StartPluginUpdateChecks(rpl::lifetime &lifetime);
+
 } // namespace Settings

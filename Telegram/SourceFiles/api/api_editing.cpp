@@ -36,6 +36,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 // AyuGram includes
 #include "ayu/utils/telegram_helpers.h"
 #include "plugins/plugins_hooks.h"
+#include "plugins/runtime/flua_text.h"
 
 
 namespace Api {
@@ -582,11 +583,22 @@ mtpRequestId EditTextMessage(
 			}
 			return 0;
 		} else if (hook.verdict == Plugins::Verdict::Modify) {
-			// The replacement is plain text; the filter is not asked again.
+			// The formatting stays on the parts of the text that stayed;
+			// the filter is not asked again.
 			const auto bypass = Plugins::BypassScope();
+			const auto kept = Plugins::Flua::KeepFormatting(
+				TextWithTags{
+					.text = caption.text,
+					.tags = TextUtilities::ConvertEntitiesToTextTags(
+						caption.entities),
+				},
+				hook.text);
 			return EditTextMessage(
 				item,
-				TextWithEntities{ hook.text },
+				TextWithEntities{
+					kept.text,
+					TextUtilities::ConvertTextTagsToEntities(kept.tags),
+				},
 				std::move(webpage),
 				std::move(options),
 				std::move(done),

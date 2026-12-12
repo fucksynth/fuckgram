@@ -237,6 +237,7 @@ struct CardCallbacks {
 	Fn<void()> settings;
 	Fn<void()> share;
 	Fn<void()> journal;
+	Fn<void()> reload;
 	Fn<void()> folder;
 	Fn<void()> remove;
 };
@@ -360,6 +361,13 @@ PluginCard::PluginCard(
 				st::pluginsActionJournal,
 				st::pluginsActionJournalOver,
 				_callbacks.journal,
+				false);
+		}
+		if (_callbacks.reload) {
+			addAction(
+				st::pluginsActionReload,
+				st::pluginsActionReloadOver,
+				_callbacks.reload,
 				false);
 		}
 		if (_callbacks.folder) {
@@ -844,30 +852,58 @@ void ShowJournal(
 		not_null<Window::SessionController*> controller,
 		const QString &id,
 		const QString &name) {
-	const auto host = Flua::CurrentHost();
-	auto lines = QStringList();
-	if (host) {
-		for (const auto &line : host->journal(id)) {
-			lines.push_back(line);
+	// The journal goes on while the box is open: new lines show up.
+	const auto collect = [=] {
+		auto lines = QStringList();
+		if (const auto host = Flua::CurrentHost()) {
+			for (const auto &line : host->journal(id)) {
+				lines.push_back(line);
+			}
 		}
-	}
-	const auto text = lines.isEmpty()
-		? Translated(
-			"Empty for now: here are tg.log, print and errors.",
-			"Пока пусто: здесь будут tg.log, print и ошибки.")
-		: lines.join(u'\n');
+		return lines.join(u'\n');
+	};
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
 		box->setTitle(rpl::single(name));
 		box->setWidth(st::boxWideWidth);
+		const auto empty = Translated(
+			"Empty for now: here are tg.log, print and errors.",
+			"Пока пусто: здесь будут tg.log, print и ошибки.");
+		const auto text = box->lifetime().make_state<QString>(collect());
 		const auto label = box->addRow(object_ptr<Ui::FlatLabel>(
 			box,
-			text,
+			text->isEmpty() ? empty : *text,
 			st::pluginsJournalText));
 		label->setSelectable(true);
+		const auto queued = box->lifetime().make_state<bool>(false);
+		if (const auto host = Flua::CurrentHost()) {
+			host->journalChanges(
+			) | rpl::filter([=](const QString &changed) {
+				return (changed == id);
+			}) | rpl::on_next([=] {
+				// Lines come in bursts, and some while a plugin stops:
+				// read them once, after the burst.
+				if (*queued) {
+					return;
+				}
+				*queued = true;
+				crl::on_main(box, [=] {
+					*queued = false;
+					*text = collect();
+					label->setText(text->isEmpty() ? empty : *text);
+				});
+			}, box->lifetime());
+		}
 		box->addButton(rpl::single(Translated("Copy", "Копировать")), [=] {
-			QGuiApplication::clipboard()->setText(text);
+			QGuiApplication::clipboard()->setText(*text);
 			controller->showToast(Translated("Copied.", "Скопировано."));
 		});
+		box->addLeftButton(
+			rpl::single(Translated("Clear", "Очистить")),
+			[=] {
+				if (const auto host = Flua::CurrentHost()) {
+					host->clearJournal(id);
+				}
+			});
 		box->addButton(tr::lng_close(), [=] { box->closeBox(); });
 	}));
 }
@@ -1116,6 +1152,14 @@ void PluginsSection::rebuild() {
 			.share = [=] { SharePlugin(controller, id); },
 			.journal = [=] { ShowJournal(controller, id, name); },
 		};
+		if (engine.devMode) {
+			// Loads the code again without restarting the client.
+			callbacks.reload = [=] {
+				if (const auto host = Flua::CurrentHost()) {
+					host->reloadPlugin(id);
+				}
+			};
+		}
 		if (view.settings) {
 			callbacks.settings = [=] {
 				Flua::OpenPluginPage(controller, id, Flua::kNoRef, 0, name);

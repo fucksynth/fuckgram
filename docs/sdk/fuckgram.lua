@@ -26,6 +26,20 @@
 ---@class Draft
 ---@field peer PeerId
 ---@field text string
+---@field entities TextEntity[] formatting of `text`
+---@field reply_to? integer
+---@field schedule? integer unixtime, scheduled messages only
+---@field silent boolean
+
+---@class TextEntity
+---@field type "bold"|"italic"|"underline"|"strikethrough"|"spoiler"|"code"|"pre"|"blockquote"|"text_link"|"text_mention"|"custom_emoji"|"marked"|"subscript"|"superscript"
+---@field from integer first byte, as in string.sub(text, from, to)
+---@field to integer last byte
+---@field data? string link of a text_link, language of a pre, id of a custom_emoji
+
+---@class FormattedText
+---@field text string
+---@field entities? TextEntity[] without it the old formatting stays on unchanged parts
 
 ---@class Context
 ---@field peer? PeerId
@@ -112,7 +126,7 @@ plugin = {}
 function plugin.t(key, ...) end
 
 ---@overload fun(event: "message.new", handler: fun(message: Message))
----@overload fun(event: "message.send", handler: fun(draft: Draft): (false|string|nil))
+---@overload fun(event: "message.send", handler: fun(draft: Draft): (false|string|FormattedText|nil))
 ---@overload fun(event: "app.state", handler: fun(state: "started"|"active"|"inactive"|"stopping"))
 ---@overload fun(event: "url.open", handler: fun(link: Link): boolean?)
 ---@overload fun(event: "action", handler: fun(action: Action): false?)

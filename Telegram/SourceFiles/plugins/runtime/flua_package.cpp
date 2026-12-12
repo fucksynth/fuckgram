@@ -7,8 +7,11 @@ https://github.com/fucksynth/fuckgram/blob/main/LICENSE
 #include "plugins/runtime/flua_package.h"
 
 #include "plugins/runtime/flua_analyzer.h"
+#include "plugins/runtime/flua_catalog.h"
+#include "plugins/runtime/flua_runtime.h"
 
 #include "base/zlib_help.h"
+#include "core/version.h"
 #include "lang/lang_instance.h"
 #include "logs.h"
 
@@ -128,6 +131,27 @@ void ParseManifest(Package &package) {
 		return;
 	}
 
+	const auto client = json.value(u"client"_q);
+	const auto clientMin = client.isObject()
+		? client.toObject().value(u"min"_q).toString().trimmed()
+		: QString();
+	static const auto versionCheck = QRegularExpression(
+		u"^\\d{1,4}(\\.\\d{1,4}){0,3}$"_q);
+	if (!clientMin.isEmpty()) {
+		if (!versionCheck.match(clientMin).hasMatch()) {
+			package.error = u"bad client.min, use a version like 7.5.3"_q;
+			return;
+		}
+		manifest.clientMin = clientMin;
+		if (CompareVersions(clientMin, ClientVersion()) > 0) {
+			package.error = Translated(
+				"needs fuckgram %1 or newer, this one is %2: update the client",
+				"нужен fuckgram %1 или новее, а у тебя %2: обнови клиент"
+			).arg(clientMin, ClientVersion());
+			return;
+		}
+	}
+
 	const auto localized = json.value(u"localized"_q).toObject();
 	for (auto i = localized.begin(); i != localized.end(); ++i) {
 		const auto language = i.key().trimmed().toLower();
@@ -211,6 +235,10 @@ void ParseManifest(Package &package) {
 }
 
 } // namespace
+
+QString ClientVersion() {
+	return QString::fromLatin1(AppVersionStr);
+}
 
 const std::vector<QString> &KnownPermissions() {
 	static const auto result = std::vector<QString>{

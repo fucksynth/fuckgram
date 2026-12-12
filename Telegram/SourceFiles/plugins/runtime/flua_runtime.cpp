@@ -571,6 +571,35 @@ std::deque<QString> Host::journal(const QString &id) const {
 	return {};
 }
 
+rpl::producer<QString> Host::journalChanges() const {
+	return _journalChanges.events();
+}
+
+void Host::journalAdded(const QString &id) {
+	_journalChanges.fire_copy(id);
+}
+
+void Host::clearJournal(const QString &id) {
+	for (const auto &plugin : _plugins) {
+		if (plugin->manifest().id == id) {
+			plugin->clearJournal();
+			_journalChanges.fire_copy(id);
+			return;
+		}
+	}
+}
+
+void Host::reloadPlugin(const QString &id) {
+	for (const auto &plugin : _plugins) {
+		if (plugin->manifest().id == id) {
+			// A copy: reload() destroys the plugin and its origin.
+			const auto origin = QString(plugin->origin());
+			reload(origin);
+			return;
+		}
+	}
+}
+
 void Host::removePlugin(const QString &id) {
 	for (auto i = begin(_plugins); i != end(_plugins); ++i) {
 		if ((*i)->manifest().id != id) {
@@ -868,7 +897,7 @@ void Host::refreshHooks() {
 }
 
 SendTextResult Host::sendText(const SendTextRequest &request) {
-	auto text = request.text.text;
+	auto text = request.text;
 	auto modified = false;
 	for (const auto &plugin : _plugins) {
 		if (!plugin->handles(Event::MessageSend)) {
@@ -887,7 +916,7 @@ SendTextResult Host::sendText(const SendTextRequest &request) {
 	}
 	return {
 		.verdict = Verdict::Modify,
-		.text = TextWithTags{ text },
+		.text = std::move(text),
 	};
 }
 
@@ -1325,7 +1354,40 @@ void Host::offerInstall(const QString &path, InstallSource source) {
 	});
 }
 
-void Host::install(const QString &path, const QString &id, bool enable) {
+bool Host::updateQuietly(const QString &path, InstallSource source) {
+	const auto package = ReadPackageFile(path);
+	if (!package.error.isEmpty()) {
+		return false;
+	}
+	const auto &manifest = package.manifest;
+	const auto i = ranges::find_if(_plugins, [&](const auto &plugin) {
+		return (plugin->manifest().id == manifest.id);
+	});
+	if (i == end(_plugins) || QFileInfo((*i)->origin()).isDir()) {
+		return false;
+	}
+	// Only from the signed list: whoever runs another channel could put
+	// any code there, so its updates show the box as installs do.
+	const auto trusted = (source == InstallSource::VerifiedChannel)
+		&& IsSignedCatalogFile(path);
+	if (!trusted) {
+		return false;
+	}
+	const auto &had = (*i)->manifest().permissions;
+	for (const auto &permission : manifest.permissions) {
+		if (!ranges::contains(had, permission)) {
+			return false;
+		}
+	}
+	install(path, manifest.id, !_disabled.contains(manifest.id), true);
+	return true;
+}
+
+void Host::install(
+		const QString &path,
+		const QString &id,
+		bool enable,
+		bool quiet) {
 	const auto target = QString(PluginsPath() + id + u".flua"_q);
 	for (auto i = begin(_plugins); i != end(_plugins); ++i) {
 		if ((*i)->manifest().id == id) {
@@ -1352,7 +1414,9 @@ void Host::install(const QString &path, const QString &id, bool enable) {
 	load(target);
 	refreshHooks();
 	Plugins::RefreshDisplayText();
-	Toast(tr::fg_plugins_installed(tr::now));
+	if (!quiet) {
+		Toast(tr::fg_plugins_installed(tr::now));
+	}
 }
 
 void Host::loadDisabled() {

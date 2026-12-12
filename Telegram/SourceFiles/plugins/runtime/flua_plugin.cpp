@@ -35,6 +35,7 @@ https://github.com/fucksynth/fuckgram/blob/main/LICENSE
 #include "plugins/plugins_hooks.h"
 #include "plugins/runtime/flua_runtime.h"
 #include "plugins/runtime/flua_signals.h"
+#include "plugins/runtime/flua_text.h"
 #include "plugins/runtime/flua_tl.h"
 #include "storage/localimageloader.h"
 #include "storage/storage_media_prepare.h"
@@ -240,6 +241,54 @@ void PushJson(lua_State *L, const QJsonValue &value, int depth) {
 		? ToString(L, -1)
 		: QString();
 	lua_pop(L, 1);
+	return result;
+}
+
+void PushEntities(lua_State *L, const std::vector<TextEntity> &entities) {
+	lua_createtable(L, int(entities.size()), 0);
+	auto index = 0;
+	for (const auto &entity : entities) {
+		lua_createtable(L, 0, 4);
+		PushString(L, entity.type);
+		lua_setfield(L, -2, "type");
+		lua_pushinteger(L, entity.from);
+		lua_setfield(L, -2, "from");
+		lua_pushinteger(L, entity.to);
+		lua_setfield(L, -2, "to");
+		if (!entity.data.isEmpty()) {
+			PushString(L, entity.data);
+			lua_setfield(L, -2, "data");
+		}
+		lua_rawseti(L, -2, ++index);
+	}
+}
+
+[[nodiscard]] std::vector<TextEntity> ReadEntities(lua_State *L, int index) {
+	constexpr auto kMaxEntities = 1000;
+	auto result = std::vector<TextEntity>();
+	index = lua_absindex(L, index);
+	const auto count = std::min(int(lua_rawlen(L, index)), kMaxEntities);
+	for (auto i = 1; i <= count; ++i) {
+		lua_rawgeti(L, index, i);
+		if (lua_istable(L, -1)) {
+			const auto integer = [&](const char *name) {
+				lua_getfield(L, -1, name);
+				auto isNumber = 0;
+				const auto value = lua_tointegerx(L, -1, &isNumber);
+				lua_pop(L, 1);
+				return isNumber
+					? int(std::clamp(value, lua_Integer(0), lua_Integer(1 << 30)))
+					: 0;
+			};
+			result.push_back({
+				.type = StringField(L, -1, "type"),
+				.from = integer("from"),
+				.to = integer("to"),
+				.data = StringField(L, -1, "data"),
+			});
+		}
+		lua_pop(L, 1);
+	}
 	return result;
 }
 
@@ -607,6 +656,10 @@ const std::deque<QString> &Plugin::journal() const {
 	return _journal;
 }
 
+void Plugin::clearJournal() {
+	_journal.clear();
+}
+
 void Plugin::addToJournal(const QString &text) {
 	constexpr auto kMaxLines = 300;
 	constexpr auto kMaxLine = 2000;
@@ -616,6 +669,7 @@ void Plugin::addToJournal(const QString &text) {
 	while (_journal.size() > kMaxLines) {
 		_journal.pop_front();
 	}
+	_host->journalAdded(manifest().id);
 }
 
 Plugin *Plugin::From(lua_State *L) {
@@ -1101,7 +1155,7 @@ void Plugin::messageNew(not_null<HistoryItem*> item, mtpTypeId service) {
 
 SendVerdict Plugin::messageSend(
 		const SendTextRequest &request,
-		const QString &text) {
+		const TextWithTags &text) {
 	const auto peer = request.history->peer;
 	auto result = SendVerdict();
 	auto current = text;
@@ -1111,11 +1165,13 @@ SendVerdict Plugin::messageSend(
 			break;
 		}
 		lua_rawgeti(_lua, LUA_REGISTRYINDEX, ref);
-		lua_createtable(_lua, 0, 5);
+		lua_createtable(_lua, 0, 6);
 		lua_pushinteger(_lua, BotApiId(peer->id));
 		lua_setfield(_lua, -2, "peer");
-		PushString(_lua, current);
+		PushString(_lua, current.text);
 		lua_setfield(_lua, -2, "text");
+		PushEntities(_lua, EntitiesOf(current));
+		lua_setfield(_lua, -2, "entities");
 		if (request.replyTo) {
 			lua_pushinteger(_lua, lua_Integer(request.replyTo.bare));
 			lua_setfield(_lua, -2, "reply_to");
@@ -1134,8 +1190,23 @@ SendVerdict Plugin::messageSend(
 			result.cancel = true;
 			return result;
 		} else if (lua_type(_lua, -1) == LUA_TSTRING) {
-			current = ToString(_lua, -1);
+			// Plain text: the formatting stays where the text did.
+			current = KeepFormatting(current, ToString(_lua, -1));
 			result.text = current;
+		} else if (lua_istable(_lua, -1)) {
+			// { text = ..., entities = { ... } }: the plugin's own.
+			lua_getfield(_lua, -1, "text");
+			const auto hasText = (lua_type(_lua, -1) == LUA_TSTRING);
+			const auto newText = hasText ? ToString(_lua, -1) : QString();
+			lua_pop(_lua, 1);
+			if (hasText) {
+				lua_getfield(_lua, -1, "entities");
+				current = lua_istable(_lua, -1)
+					? TextWithEntitiesOf(newText, ReadEntities(_lua, -1))
+					: KeepFormatting(current, newText);
+				lua_pop(_lua, 1);
+				result.text = current;
+			}
 		}
 		lua_pop(_lua, 1);
 	}

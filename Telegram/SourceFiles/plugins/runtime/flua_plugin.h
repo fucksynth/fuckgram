@@ -129,7 +129,7 @@ struct Page {
 
 struct SendVerdict {
 	bool cancel = false;
-	std::optional<QString> text; // replacement
+	std::optional<TextWithTags> text; // replacement, with its formatting
 };
 
 // One plugin: its package, its own lua_State and what it registered.
@@ -148,6 +148,7 @@ public:
 	[[nodiscard]] QImage icon() const;
 	// What the plugin logged and its errors, oldest first.
 	[[nodiscard]] const std::deque<QString> &journal() const;
+	void clearJournal();
 
 	bool start();
 	void stop();
@@ -177,7 +178,7 @@ public:
 	void messageNew(not_null<HistoryItem*> item, mtpTypeId service);
 	[[nodiscard]] SendVerdict messageSend(
 		const SendTextRequest &request,
-		const QString &text);
+		const TextWithTags &text);
 	void appState(const QString &state);
 	void menuClicked(int ref, PeerData *peer, HistoryItem *item);
 	[[nodiscard]] bool urlOpen(const QString &url, bool local);

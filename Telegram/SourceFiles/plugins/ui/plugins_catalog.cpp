@@ -7,7 +7,11 @@ https://github.com/fucksynth/fuckgram/blob/main/LICENSE
 #include "plugins/ui/plugins_catalog.h"
 
 #include "ayu/ui/ayu_logo.h"
+#include "base/timer.h"
+#include "base/unixtime.h"
+#include "core/application.h"
 #include "data/data_peer.h"
+#include "window/window_controller.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "plugins/runtime/flua_catalog.h"
@@ -21,6 +25,7 @@ https://github.com/fucksynth/fuckgram/blob/main/LICENSE
 #include "ui/layers/generic_box.h"
 #include "ui/painter.h"
 #include "ui/text/text.h"
+#include "ui/text/text_utilities.h"
 #include "ui/userpic_view.h"
 #include "ui/vertical_list.h"
 #include "ui/widgets/buttons.h"
@@ -38,6 +43,7 @@ https://github.com/fucksynth/fuckgram/blob/main/LICENSE
 #include "styles/style_settings.h"
 #include "styles/style_widgets.h"
 
+#include <QtCore/QFile>
 #include <QtCore/QUrl>
 #include <QtGui/QDesktopServices>
 
@@ -1236,6 +1242,45 @@ void PluginsCatalogSourceSection::rebuild() {
 		}
 		Ui::AddSkip(_list);
 	};
+	if (updates.size() > 1) {
+		auto paths = std::vector<QString>();
+		for (const auto plugin : updates) {
+			paths.push_back(plugin->path);
+		}
+		AddButtonWithIcon(
+			_list,
+			rpl::single(Translated("Update all (%1)", "Обновить все (%1)")
+				.arg(updates.size())),
+			st::settingsButtonActive,
+			{ &st::menuIconRestore }
+		)->setClickedCallback([=] {
+			const auto host = Flua::CurrentHost();
+			if (!host) {
+				return;
+			}
+			const auto source = verified
+				? Flua::Host::InstallSource::VerifiedChannel
+				: Flua::Host::InstallSource::Channel;
+			// Those that ask for more get the install box, one by one.
+			auto quiet = 0;
+			auto ask = std::vector<QString>();
+			for (const auto &path : paths) {
+				if (host->updateQuietly(path, source)) {
+					++quiet;
+				} else {
+					ask.push_back(path);
+				}
+			}
+			if (quiet) {
+				controller->showToast(Translated(
+					"Plugins updated: %1",
+					"Обновлено плагинов: %1").arg(quiet));
+			}
+			for (const auto &path : ask) {
+				host->offerInstall(path, source);
+			}
+		});
+	}
 	addGroup(Translated("Updates", "Обновления"), updates, CardKind::Update);
 	addGroup(
 		Translated("Installed", "Установленные"),
@@ -1267,10 +1312,122 @@ void PluginsCatalogSourceSection::rebuild() {
 	}
 }
 
+constexpr auto kFirstUpdateCheck = crl::time(90 * 1000);
+constexpr auto kUpdateCheckEach = crl::time(3 * 60 * 60 * 1000);
+constexpr auto kUpdateCheckPeriod = TimeId(20 * 60 * 60);
+
+[[nodiscard]] QString UpdateCheckPath() {
+	return Flua::PluginsDataPath() + u"catalog_checked.txt"_q;
+}
+
+[[nodiscard]] rpl::lifetime &UpdateCheckLifetime() {
+	static auto result = rpl::lifetime();
+	return result;
+}
+
+void ShowPluginUpdates(
+		not_null<Window::SessionController*> controller,
+		const QString &username,
+		int count) {
+	const auto weak = base::make_weak(controller);
+	controller->showToast({
+		.text = TextWithEntities{
+			Translated(
+				"Plugin updates are out: %1. ",
+				"Вышли обновления плагинов: %1. ").arg(count)
+		}.append(Ui::Text::Link(Translated("Update", "Обновить"))),
+		.filter = [=](const ClickHandlerPtr &, Qt::MouseButton) {
+			if (const auto strong = weak.get()) {
+				CurrentSource() = username;
+				strong->showSettings(PluginsCatalogSourceSection::Id());
+			}
+			return false;
+		},
+		.duration = crl::time(8000),
+	});
+}
+
+void CheckPluginUpdates() {
+	const auto host = Flua::CurrentHost();
+	const auto window = Core::App().activeWindow();
+	const auto controller = window ? window->sessionController() : nullptr;
+	if (!host || !controller || !host->engine().enabled) {
+		return;
+	}
+	auto installed = base::flat_map<QString, QString>(); // id -> version
+	for (const auto &view : host->pluginViews()) {
+		if (!view.dev) {
+			installed.emplace(view.id, view.version);
+		}
+	}
+	if (installed.empty()) {
+		return;
+	}
+	auto file = QFile(UpdateCheckPath());
+	if (file.open(QIODevice::ReadOnly)) {
+		const auto checked = TimeId(file.readAll().trimmed().toLongLong());
+		file.close();
+		const auto now = base::unixtime::now();
+		if (checked > 0 && checked <= now && now - checked < kUpdateCheckPeriod) {
+			return;
+		}
+	}
+	const auto catalog = Flua::CatalogFor(&controller->session());
+	auto username = QString();
+	for (const auto &source : catalog->sources()) {
+		if (source.verified && !source.repository.isEmpty()) {
+			username = source.username;
+		}
+	}
+	if (username.isEmpty()) {
+		return;
+	}
+	const auto weak = base::make_weak(controller);
+	auto &lifetime = UpdateCheckLifetime();
+	lifetime.destroy();
+	catalog->changes(
+	) | rpl::filter([=] {
+		const auto source = catalog->source(username);
+		return !source
+			|| source->state == Flua::CatalogState::Ready
+			|| source->state == Flua::CatalogState::Failed;
+	}) | rpl::take(1) | rpl::on_next([=] {
+		const auto source = catalog->source(username);
+		if (!source || source->state != Flua::CatalogState::Ready) {
+			return;
+		}
+		auto file = QFile(UpdateCheckPath());
+		if (file.open(QIODevice::WriteOnly)) {
+			file.write(QByteArray::number(qint64(base::unixtime::now())));
+		}
+		auto count = 0;
+		for (const auto &plugin : source->plugins) {
+			const auto i = installed.find(plugin.id);
+			if (plugin.error.isEmpty()
+				&& i != end(installed)
+				&& Flua::CompareVersions(plugin.version, i->second) > 0) {
+				++count;
+			}
+		}
+		const auto strong = weak.get();
+		if (count > 0 && strong) {
+			ShowPluginUpdates(strong, username, count);
+		}
+	}, lifetime);
+	catalog->load(username, true);
+}
+
 } // namespace
 
 Type PluginsCatalogId() {
 	return PluginsCatalogSection::Id();
+}
+
+void StartPluginUpdateChecks(rpl::lifetime &lifetime) {
+	const auto first = lifetime.make_state<base::Timer>(CheckPluginUpdates);
+	first->callOnce(kFirstUpdateCheck);
+	const auto each = lifetime.make_state<base::Timer>(CheckPluginUpdates);
+	each->callEach(kUpdateCheckEach);
 }
 
 } // namespace Settings

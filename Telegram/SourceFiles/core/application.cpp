@@ -122,6 +122,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ayu/ayu_settings.h"
 #include "ayu/features/streamer_mode/streamer_mode.h"
 #include "fuckgram/fuckgram_updater.h"
+#include "plugins/ui/plugins_catalog.h"
 #include "fuckgram/command_palette/command_palette.h"
 #include "plugins/plugins_hooks.h"
 #include "plugins/runtime/flua_runtime.h"
@@ -510,6 +511,7 @@ void Application::run() {
 	Plugins::Flua::Start();
 	Plugins::NotifyAppState(Plugins::AppState::Started);
 	Fuckgram::StartUpdater();
+	Settings::StartPluginUpdateChecks(_lifetime);
 	Fuckgram::CommandPalette::Start(_lifetime);
 	appDeactivatedValue(
 	) | rpl::on_next([](bool deactivated) {

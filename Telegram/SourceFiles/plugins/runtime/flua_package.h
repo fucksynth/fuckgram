@@ -72,6 +72,10 @@ struct Manifest {
 	QString icon; // optional picture in the package, e.g. resources/icon.png
 	int apiMin = 0;
 	int apiMax = 0;
+	// "client": { "min": "7.5.3" }: the oldest fuckgram the plugin runs
+	// on, empty for any. Checked before the code, so an old client says
+	// "update" instead of rejecting functions it does not know.
+	QString clientMin;
 	std::vector<QString> permissions;
 	std::vector<QString> categories; // known ones, see KnownCategories()
 	// "localized": { "ru": { "name": ..., "description": ... } }; name and
@@ -100,6 +104,9 @@ struct Package {
 	Manifest manifest;
 	QString error; // non-empty if the package is not usable
 };
+
+// The client version plugins compare "client.min" with: "7.5.3".
+[[nodiscard]] QString ClientVersion();
 
 [[nodiscard]] Package ReadPackageFile(const QString &path);
 [[nodiscard]] Package ReadPackageFolder(const QString &path);

@@ -87,6 +87,12 @@ public:
 	[[nodiscard]] Plugin *plugin(const QString &id) const;
 	[[nodiscard]] std::vector<InvalidView> invalidViews() const;
 	[[nodiscard]] std::deque<QString> journal(const QString &id) const;
+	// Ids of plugins with a new journal line, as they come.
+	[[nodiscard]] rpl::producer<QString> journalChanges() const;
+	void journalAdded(const QString &id);
+	void clearJournal(const QString &id);
+	// Loads the plugin again from its file or folder (developer mode).
+	void reloadPlugin(const QString &id);
 	[[nodiscard]] rpl::producer<> changes() const;
 	void notifyChanged();
 
@@ -101,6 +107,11 @@ public:
 		Channel,
 	};
 	void offerInstall(const QString &path, InstallSource source);
+	// A newer version of an installed plugin, without the install box: when
+	// it is in the signed list of the official catalog and needs no
+	// permission the installed version does not have. False: offerInstall()
+	// it instead.
+	[[nodiscard]] bool updateQuietly(const QString &path, InstallSource source);
 
 	// Removes an installed .flua and the data of the plugin.
 	void removePlugin(const QString &id);
@@ -168,7 +179,11 @@ private:
 	};
 
 	void load(const QString &path);
-	void install(const QString &path, const QString &id, bool enable);
+	void install(
+		const QString &path,
+		const QString &id,
+		bool enable,
+		bool quiet = false);
 	void loadDisabled();
 	void saveDisabled();
 	void loadEngine();
@@ -196,6 +211,7 @@ private:
 	EngineSettings _engine;
 	rpl::event_stream<> _changes;
 	bool _changeQueued = false;
+	rpl::event_stream<QString> _journalChanges;
 
 };
 
