@@ -23,6 +23,7 @@ https://github.com/fucksynth/fuckgram/blob/main/LICENSE
 #include "fuckgram/saved_search/saved_search_box.h"
 #include "history/history.h"
 #include "info/downloads/info_downloads_widget.h"
+#include "info/info_memento.h"
 #include "menu/menu_mark_as_read.h"
 #include "plugins/runtime/flua_runtime.h"
 #include "data/data_session.h"

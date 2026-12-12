@@ -26,6 +26,7 @@ https://github.com/fucksynth/fuckgram/blob/main/LICENSE
 #include "ui/painter.h"
 #include "ui/text/text.h"
 #include "ui/text/text_utilities.h"
+#include "ui/toast/toast.h"
 #include "ui/userpic_view.h"
 #include "ui/vertical_list.h"
 #include "ui/widgets/buttons.h"
@@ -1330,21 +1331,21 @@ void ShowPluginUpdates(
 		const QString &username,
 		int count) {
 	const auto weak = base::make_weak(controller);
-	controller->showToast({
-		.text = TextWithEntities{
-			Translated(
-				"Plugin updates are out: %1. ",
-				"Вышли обновления плагинов: %1. ").arg(count)
-		}.append(Ui::Text::Link(Translated("Update", "Обновить"))),
-		.filter = [=](const ClickHandlerPtr &, Qt::MouseButton) {
-			if (const auto strong = weak.get()) {
-				CurrentSource() = username;
-				strong->showSettings(PluginsCatalogSourceSection::Id());
-			}
-			return false;
-		},
-		.duration = crl::time(8000),
-	});
+	auto text = TextWithEntities{ Translated(
+		"Plugin updates are out: %1. ",
+		"Вышли обновления плагинов: %1. ").arg(count) };
+	text.append(Ui::Text::Link(Translated("Update", "Обновить")));
+	auto config = Ui::Toast::Config();
+	config.text = std::move(text);
+	config.filter = [=](const ClickHandlerPtr &, Qt::MouseButton) {
+		if (const auto strong = weak.get()) {
+			CurrentSource() = username;
+			strong->showSettings(PluginsCatalogSourceSection::Id());
+		}
+		return false;
+	};
+	config.duration = crl::time(8000);
+	controller->showToast(std::move(config));
 }
 
 void CheckPluginUpdates() {

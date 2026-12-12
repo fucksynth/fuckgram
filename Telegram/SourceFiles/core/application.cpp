@@ -511,7 +511,7 @@ void Application::run() {
 	Plugins::Flua::Start();
 	Plugins::NotifyAppState(Plugins::AppState::Started);
 	Fuckgram::StartUpdater();
-	Settings::StartPluginUpdateChecks(_lifetime);
+	::Settings::StartPluginUpdateChecks(_lifetime);
 	Fuckgram::CommandPalette::Start(_lifetime);
 	appDeactivatedValue(
 	) | rpl::on_next([](bool deactivated) {
