@@ -2032,6 +2032,7 @@ stage('tinyasr', """
     git sparse-checkout set --cone include src
     git fetch --depth=1 --filter=blob:none origin """ + tinyasrRevision + """
     git checkout FETCH_HEAD
+    echo kept whole for tdesktop_rust
 """)
 
 stage('tinylid', """
@@ -2040,6 +2041,7 @@ stage('tinylid', """
     git remote add origin https://github.com/dkaraush/tinylid.git
     git fetch --depth=1 origin """ + tinylidRevision + """
     git checkout FETCH_HEAD
+    echo kept whole for tdesktop_rust
 """)
 
 tmathRevision = '07d318749f99f6fb876d94191fb816595eb32eb3'
