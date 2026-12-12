@@ -1,4 +1,4 @@
-"""Signs the Windows archive of a draft release and uploads <archive>.sig.
+"""Signs the Windows and Linux archives of a draft release, uploads <archive>.sig.
 
 Usage: GH_TOKEN=... python sign_release.py <version> <private key .pem>
 
@@ -28,18 +28,14 @@ def api(method, url, body=None, content_type="application/json", accept="applica
         return reply.read()
 
 
-def main():
-    version, key = sys.argv[1], sys.argv[2]
-    releases = json.loads(api("GET", f"https://api.github.com/repos/{REPO}/releases?per_page=20"))
-    release = next((r for r in releases if r["tag_name"] == version), None)
-    if not release:
-        sys.exit(f"No release {version}.")
-    if not release["draft"]:
-        sys.exit(f"{version} is published already: sign drafts only.")
-    archive = next((a for a in release["assets"]
-                    if a["name"].endswith(".zip") and "win" in a["name"] and "x64" in a["name"]), None)
-    if not archive:
-        sys.exit("The draft has no win-x64 zip.")
+def is_archive(name):
+    """The archives the client updates from: Windows zip, Linux tar.gz."""
+    lower = name.lower()
+    return ((lower.endswith(".zip") and "win" in lower and "x64" in lower)
+            or (lower.endswith(".tar.gz") and "linux" in lower and "x64" in lower))
+
+
+def sign(release, archive, key):
     signature_name = archive["name"] + ".sig"
     for asset in release["assets"]:
         if asset["name"] == signature_name:
@@ -50,7 +46,7 @@ def main():
     if len(data) != archive["size"]:
         sys.exit("The downloaded archive has a wrong size.")
     folder = tempfile.mkdtemp()
-    data_path = os.path.join(folder, "archive.zip")
+    data_path = os.path.join(folder, "archive")
     sig_path = os.path.join(folder, "archive.sig")
     try:
         with open(data_path, "wb") as f:
@@ -77,7 +73,22 @@ def main():
     upload = release["upload_url"].split("{")[0] + "?name=" + signature_name
     api("POST", upload, (base64.b64encode(signature).decode() + "\n").encode(),
         content_type="text/plain")
-    print(f"Signed {archive['name']} ({len(data)} bytes): {signature_name} uploaded to the draft {version}.")
+    print(f"Signed {archive['name']} ({len(data)} bytes): {signature_name} uploaded.")
+
+
+def main():
+    version, key = sys.argv[1], sys.argv[2]
+    releases = json.loads(api("GET", f"https://api.github.com/repos/{REPO}/releases?per_page=20"))
+    release = next((r for r in releases if r["tag_name"] == version), None)
+    if not release:
+        sys.exit(f"No release {version}.")
+    if not release["draft"]:
+        sys.exit(f"{version} is published already: sign drafts only.")
+    archives = [a for a in release["assets"] if is_archive(a["name"])]
+    if not archives:
+        sys.exit("The draft has no win-x64 zip or linux-x64 tar.gz.")
+    for archive in archives:
+        sign(release, archive, key)
 
 
 if __name__ == "__main__":

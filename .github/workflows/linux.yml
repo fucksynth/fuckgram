@@ -191,6 +191,17 @@ jobs:
             echo "::warning::TDESKTOP_API_ID / TDESKTOP_API_HASH secrets are not set, building with test API."
           fi
 
+      # The updater compares its commit and time with the newest release
+      # (Telegram/SourceFiles/fuckgram/fuckgram_updater.cpp), as on Windows:
+      # builds without them do not update themselves.
+      - name: Stamp the release build.
+        if: env.BUILD_TYPE == 'Release' && github.ref == 'refs/heads/release'
+        run: |
+          printf '#pragma once\n\n// Written by CI.\n#define FUCKGRAM_COMMIT "%s"\n#define FUCKGRAM_COMMIT_TIME %s\n' \
+            "$(git rev-parse HEAD)" "$(git log -1 --format=%ct HEAD)" \
+            > Telegram/SourceFiles/fuckgram/fuckgram_build.h
+          cat Telegram/SourceFiles/fuckgram/fuckgram_build.h
+
       # Objects of earlier builds: only what changed compiles again.
       - name: Restore ccache.
         id: ccache

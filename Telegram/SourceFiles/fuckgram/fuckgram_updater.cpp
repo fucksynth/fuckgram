@@ -39,6 +39,13 @@ https://github.com/fucksynth/fuckgram/blob/main/LICENSE
 #include <QtNetwork/QNetworkRequest>
 
 #include <openssl/evp.h>
+#include <zlib.h>
+
+// Builds that replace themselves: Windows x64 (a zip with fuckgram.exe)
+// and Linux x64 (a tar.gz with the fuckgram binary).
+#if defined Q_OS_WIN || (defined Q_OS_LINUX && defined Q_PROCESSOR_X86_64)
+#define FUCKGRAM_SELF_UPDATE
+#endif
 
 namespace Fuckgram {
 namespace {
@@ -126,6 +133,7 @@ constexpr auto kNotesDelay = 3 * crl::time(1000);
 		QString::fromLatin1(kRepository));
 }
 
+#ifdef Q_OS_WIN
 // The Windows x64 zip of a release: "fuckgram-v7.2.9-win-x64-portable.zip".
 [[nodiscard]] bool WindowsArchive(const QString &name) {
 	const auto lower = name.toLower();
@@ -133,6 +141,99 @@ constexpr auto kNotesDelay = 3 * crl::time(1000);
 		&& lower.contains(u"win"_q)
 		&& (lower.contains(u"x64"_q) || lower.contains(u"win64"_q));
 }
+
+#else // Q_OS_WIN
+// The Linux x64 archive: "fuckgram-v7.5.3-linux-x64.tar.gz".
+[[nodiscard]] bool LinuxArchive(const QString &name) {
+	const auto lower = name.toLower();
+	return lower.endsWith(u".tar.gz"_q)
+		&& lower.contains(u"linux"_q)
+		&& lower.contains(u"x64"_q);
+}
+
+#endif // Q_OS_WIN
+
+// The archive this build updates from.
+[[nodiscard]] bool OwnArchive(const QString &name) {
+#ifdef Q_OS_WIN
+	return WindowsArchive(name);
+#else // Q_OS_WIN
+	return LinuxArchive(name);
+#endif // Q_OS_WIN
+}
+
+[[nodiscard]] QString OwnPlatform() {
+#ifdef Q_OS_WIN
+	return u"Windows x64"_q;
+#else // Q_OS_WIN
+	return u"Linux x64"_q;
+#endif // Q_OS_WIN
+}
+
+#ifndef Q_OS_WIN
+// The whole .gz in memory, empty if it is broken or larger than `limit`.
+[[nodiscard]] QByteArray Gunzip(const QByteArray &data, qint64 limit) {
+	constexpr auto kChunk = 8 * 1024 * 1024;
+	auto stream = z_stream();
+	stream.next_in = reinterpret_cast<Bytef*>(
+		const_cast<char*>(data.constData()));
+	stream.avail_in = uInt(data.size());
+	if (inflateInit2(&stream, 16 + MAX_WBITS) != Z_OK) {
+		return QByteArray();
+	}
+	auto result = QByteArray();
+	auto status = Z_OK;
+	while (status == Z_OK) {
+		const auto was = qint64(result.size());
+		if (was + kChunk > limit) {
+			status = Z_MEM_ERROR;
+			break;
+		}
+		result.resize(was + kChunk);
+		stream.next_out = reinterpret_cast<Bytef*>(result.data() + was);
+		stream.avail_out = kChunk;
+		status = inflate(&stream, Z_NO_FLUSH);
+		result.resize(was + kChunk - stream.avail_out);
+	}
+	inflateEnd(&stream);
+	return (status == Z_STREAM_END) ? result : QByteArray();
+}
+
+// A regular file of a tar whose name (without the folders) is one of
+// `names`: { offset, size } in `tar`, or { -1, 0 }.
+[[nodiscard]] std::pair<qint64, qint64> FindInTar(
+		const QByteArray &tar,
+		const QStringList &names) {
+	constexpr auto kBlock = qint64(512);
+	const auto field = [&](qint64 offset, int at, int length) {
+		const auto from = tar.constData() + offset + at;
+		return QByteArray(from, int(qstrnlen(from, length)));
+	};
+	for (auto offset = qint64(0); offset + kBlock <= tar.size();) {
+		const auto header = field(offset, 0, 100);
+		if (header.isEmpty()) {
+			break; // the end: zero blocks
+		}
+		auto ok = false;
+		const auto size = field(offset, 124, 12).trimmed().toLongLong(&ok, 8);
+		if (!ok || size < 0) {
+			break;
+		}
+		const auto type = tar.at(offset + 156);
+		const auto data = offset + kBlock;
+		if (data + size > tar.size()) {
+			break;
+		}
+		const auto path = QString::fromUtf8(header);
+		const auto name = path.mid(path.lastIndexOf(u'/') + 1);
+		if ((type == '0' || type == '\0') && names.contains(name)) {
+			return { data, size };
+		}
+		offset = data + ((size + kBlock - 1) / kBlock) * kBlock;
+	}
+	return { -1, 0 };
+}
+#endif // !Q_OS_WIN
 
 // The release notes are Markdown: headings and **bold** become bold,
 // "- " items get bullets, [text](url) and bare links are clickable.
@@ -269,6 +370,7 @@ struct UnpackResult {
 			return { UnpackError::Checksum };
 		}
 	}
+#ifdef Q_OS_WIN
 	// fuckgram.exe or the program of the same name as the running one,
 	// nothing else; the archive may keep it in a folder.
 	auto zip = zlib::FileToRead(archive);
@@ -292,17 +394,44 @@ struct UnpackResult {
 	if (program.size() < kMinProgram || !program.startsWith("MZ")) {
 		return { UnpackError::NoProgram };
 	}
+	const auto data = program.constData();
+	const auto size = qint64(program.size());
+#else // Q_OS_WIN
+	// The fuckgram binary (or one named as the running program) from the
+	// tar.gz; the archive may keep it in a folder.
+	archive = Gunzip(archive, kMaxProgram + qint64(16) * 1024 * 1024);
+	const auto [offset, size] = FindInTar(
+		archive,
+		{ programName, u"fuckgram"_q });
+	if (offset < 0
+		|| size < kMinProgram
+		|| size > kMaxProgram
+		|| !archive.mid(offset, 4).startsWith("\x7f" "ELF")) {
+		return { UnpackError::NoProgram };
+	}
+	const auto data = archive.constData() + offset;
+#endif // Q_OS_WIN
 	QFile::remove(target);
 	auto file = QFile(target);
 	if (!file.open(QIODevice::WriteOnly)) {
 		return { UnpackError::Open, file.errorString() };
-	} else if (file.write(program) != program.size() || !file.flush()) {
+	} else if (file.write(data, size) != size || !file.flush()) {
 		const auto error = file.errorString();
 		file.close();
 		QFile::remove(target);
 		return { UnpackError::Write, error };
 	}
 	file.close();
+#ifndef Q_OS_WIN
+	// Runnable by its owner as the old one was, readable by everyone.
+	file.setPermissions(QFileDevice::ReadOwner
+		| QFileDevice::WriteOwner
+		| QFileDevice::ExeOwner
+		| QFileDevice::ReadGroup
+		| QFileDevice::ExeGroup
+		| QFileDevice::ReadOther
+		| QFileDevice::ExeOther);
+#endif // !Q_OS_WIN
 	return {};
 }
 
@@ -415,11 +544,11 @@ Updater::Updater(QObject *parent)
 : QObject(parent)
 , _timer([=] { checkIfDue(); }) {
 	_status.commit = Commit();
-#ifdef Q_OS_WIN
+#ifdef FUCKGRAM_SELF_UPDATE
 	const auto supported = !_status.commit.isEmpty();
-#else // Q_OS_WIN
+#else // FUCKGRAM_SELF_UPDATE
 	const auto supported = false;
-#endif // Q_OS_WIN
+#endif // FUCKGRAM_SELF_UPDATE
 	_status.state = supported ? UpdateState::Idle : UpdateState::Disabled;
 	readSettings();
 	_status.current = _installedTag;
@@ -628,7 +757,7 @@ void Updater::check(bool manual) {
 	switch (_status.state) {
 	case UpdateState::Disabled:
 		if (manual) {
-#ifdef Q_OS_WIN
+#ifdef FUCKGRAM_SELF_UPDATE
 			ShowToast(UpdateText(
 				"This build does not update itself: "
 				"only release builds do.",
@@ -642,7 +771,7 @@ void Updater::check(bool manual) {
 				"Новые версии — на странице релизов в GitHub."));
 			QDesktopServices::openUrl(QUrl(u"https://github.com/%1/releases"_q
 				.arg(QString::fromLatin1(kRepository))));
-#endif // Q_OS_WIN
+#endif // FUCKGRAM_SELF_UPDATE
 		}
 		return;
 	case UpdateState::Checking:
@@ -725,7 +854,7 @@ void Updater::gotRelease(const QByteArray &bytes) {
 		const auto asset = value.toObject();
 		const auto name = asset.value(u"name"_q).toString();
 		const auto url = asset.value(u"browser_download_url"_q).toString();
-		if (!WindowsArchive(name) || !url.startsWith(DownloadsUrl())) {
+		if (!OwnArchive(name) || !url.startsWith(DownloadsUrl())) {
 			continue;
 		}
 		const auto digest = asset.value(u"digest"_q).toString().toLower();
@@ -759,8 +888,8 @@ void Updater::gotRelease(const QByteArray &bytes) {
 		return;
 	} else if (release.archiveUrl.isEmpty()) {
 		fail(UpdateText(
-			"the newest release has no build for Windows x64",
-			"в последнем релизе нет сборки для Windows x64"));
+			"the newest release has no build for %1",
+			"в последнем релизе нет сборки для %1").arg(OwnPlatform()));
 		return;
 	} else if (release.signatureUrl.isEmpty()) {
 		fail(UpdateText(
@@ -1043,11 +1172,11 @@ void SetAutoUpdates(bool enabled) {
 QString UpdateStatusText(const UpdateStatus &status) {
 	switch (status.state) {
 	case UpdateState::Disabled:
-#ifdef Q_OS_WIN
+#ifdef FUCKGRAM_SELF_UPDATE
 		return UpdateText("Release builds only", "Только релизные сборки");
-#else // Q_OS_WIN
+#else // FUCKGRAM_SELF_UPDATE
 		return UpdateText("From GitHub releases", "Из релизов на GitHub");
-#endif // Q_OS_WIN
+#endif // FUCKGRAM_SELF_UPDATE
 	case UpdateState::Idle:
 	case UpdateState::Latest:
 		if (!status.current.isEmpty()) {
