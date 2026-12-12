@@ -395,17 +395,17 @@ struct UnpackResult {
 		return { UnpackError::NoProgram };
 	}
 	const auto data = program.constData();
-	const auto size = qint64(program.size());
+	const auto programSize = qint64(program.size());
 #else // Q_OS_WIN
 	// The fuckgram binary (or one named as the running program) from the
 	// tar.gz; the archive may keep it in a folder.
 	archive = Gunzip(archive, kMaxProgram + qint64(16) * 1024 * 1024);
-	const auto [offset, size] = FindInTar(
+	const auto [offset, programSize] = FindInTar(
 		archive,
 		{ programName, u"fuckgram"_q });
 	if (offset < 0
-		|| size < kMinProgram
-		|| size > kMaxProgram
+		|| programSize < kMinProgram
+		|| programSize > kMaxProgram
 		|| !archive.mid(offset, 4).startsWith("\x7f" "ELF")) {
 		return { UnpackError::NoProgram };
 	}
@@ -415,7 +415,8 @@ struct UnpackResult {
 	auto file = QFile(target);
 	if (!file.open(QIODevice::WriteOnly)) {
 		return { UnpackError::Open, file.errorString() };
-	} else if (file.write(data, size) != size || !file.flush()) {
+	} else if (file.write(data, programSize) != programSize
+			|| !file.flush()) {
 		const auto error = file.errorString();
 		file.close();
 		QFile::remove(target);
