@@ -173,7 +173,7 @@ int SourceRow::resizeGetHeight(int newWidth) {
 }
 
 void SourceRow::paintEvent(QPaintEvent *e) {
-	auto p = Painter(this);
+	auto p = QPainter(this);
 	if (!_big) {
 		paintRipple(p, 0, 0);
 	}
@@ -219,7 +219,7 @@ void SourceRow::paintEvent(QPaintEvent *e) {
 		std::max(available - badgeWidth, 1));
 	p.setFont(nameStyle.font);
 	p.setPen(st::windowBoldFg);
-	p.drawTextLeft(left, top, width(), name);
+	Ui::DrawTextLeft(p, left, top, width(), name);
 	if (verified) {
 		badge.paint(
 			p,
@@ -231,7 +231,8 @@ void SourceRow::paintEvent(QPaintEvent *e) {
 	const auto failed = source && (source->state == CatalogState::Failed);
 	p.setFont(statusFont);
 	p.setPen(failed ? st::attentionButtonFg : st::windowSubTextFg);
-	p.drawTextLeft(
+	Ui::DrawTextLeft(
+		p,
 		left,
 		top + nameHeight + st::pluginsSourceLineSkip,
 		width(),
@@ -538,7 +539,7 @@ int CatalogCard::resizeGetHeight(int newWidth) {
 }
 
 void CatalogCard::paintEvent(QPaintEvent *e) {
-	auto p = Painter(this);
+	auto p = QPainter(this);
 	const auto &padding = st::pluginsCatalogCardPadding;
 	{
 		PainterHighQualityEnabler hq(p);

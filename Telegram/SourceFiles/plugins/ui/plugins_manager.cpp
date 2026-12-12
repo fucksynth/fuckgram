@@ -546,7 +546,7 @@ int PluginCard::resizeGetHeight(int newWidth) {
 }
 
 void PluginCard::paintEvent(QPaintEvent *e) {
-	auto p = Painter(this);
+	auto p = QPainter(this);
 	const auto &padding = st::pluginsCardPadding;
 	{
 		PainterHighQualityEnabler hq(p);

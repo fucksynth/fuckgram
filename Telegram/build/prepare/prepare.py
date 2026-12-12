@@ -530,7 +530,7 @@ if customRunCommand:
 stage('patches', """
     git clone https://github.com/desktop-app/patches.git
     cd patches
-    git checkout cb0462cbe5e54f7db94d91a5986ecd32ce65943b
+    git checkout 9fe617ab53d7699e9f7d39c6f6f4104b1b48e50b
 mac:
     sed -i '' "s/10.13/$MACOSX_DEPLOYMENT_TARGET/g" macos_meson_*.txt
     git clone https://github.com/desktop-app/qt6_highsierra_patches.git qt6_highsierra
@@ -633,6 +633,8 @@ stage('xz', """
     git clone -b v5.4 https://github.com/tukaani-project/xz.git
     cd xz
     git checkout 05af863c3166cddeb4ab935829b14e995c8346b4
+depends:patches/xz-5.4.patch
+    git apply ../patches/xz-5.4.patch
     sed -i '' '\\@check_symbol_exists(futimens "sys/types.h;sys/stat.h" HAVE_FUTIMENS)@d' CMakeLists.txt
     CFLAGS="$UNGUARDED" CPPFLAGS="$UNGUARDED" cmake -B build . \\
         -D CMAKE_OSX_ARCHITECTURES="x86_64;arm64" \\
@@ -645,6 +647,9 @@ stage('zlib', """
     git clone https://github.com/madler/zlib.git
     cd zlib
     git checkout e3dc0a85b7032e98380dec011bc8f2c2ee0d8fca
+depends:patches/minizip/*.patch
+    git apply ../patches/minizip/0001-bound-zip64-extra-fields.patch
+    git apply ../patches/minizip/0002-require-adjacent-zip64-locator.patch
 win:
     cmake . ^
         -DCMAKE_MSVC_RUNTIME_LIBRARY="MultiThreaded$<$<CONFIG:Debug>:Debug>" ^
@@ -717,7 +722,7 @@ mac:
 """)
 
 stage('openssl3', """
-    git clone -b openssl-3.5.9 https://github.com/openssl/openssl openssl3
+    git clone -b openssl-3.5.10 https://github.com/openssl/openssl openssl3
     cd openssl3
 win32:
     perl Configure no-shared no-tests debug-VC-WIN32 /FS
@@ -774,6 +779,12 @@ mac:
 common:
     tar -xzf opus.tar.gz --strip-components=1
     cmake -E rm opus.tar.gz
+depends:patches/opus/*.patch
+win:
+    SET "GIT_CEILING_DIRECTORIES=%LIBS_DIR%"
+    for /f "delims=" %%i in ('dir /b /a-d /on ..\\patches\\opus\\*.patch') do (git apply "..\\patches\\opus\\%%i" || exit /b 1)
+mac:
+    find ../patches/opus -type f -name '*.patch' -print0 | sort -z | GIT_CEILING_DIRECTORIES="$(dirname "$PWD")" xargs -0 git apply
 win32_win64:
     SET "CFLAGS=/DUSE_WEIGHTS_FILE"
 winarm:
@@ -861,10 +872,8 @@ win:
 
 # Somehow in x86 Debug build dav1d crashes on AV1 10bpc videos.
 stage('dav1d', """
-depends:patches/dav1d.patch
-    git clone -b 1.5.4 https://code.videolan.org/videolan/dav1d.git
+    git clone -b 1.5.5 https://code.videolan.org/videolan/dav1d.git
     cd dav1d
-    git apply ../patches/dav1d.patch
 win32:
     SET "TARGET=x86"
     SET "DAV1D_ASM_DISABLE=-Denable_asm=false"
@@ -928,7 +937,7 @@ mac:
 """)
 
 stage('openh264', """
-    git clone -b v2.6.0 https://github.com/cisco/openh264.git
+    git clone -b v2.7.0 https://github.com/cisco/openh264.git
     cd openh264
 win32:
     SET "TARGET=x86"
@@ -1015,8 +1024,10 @@ mac:
 """)
 
 stage('libwebp', """
+depends:patches/libwebp.patch
     git clone -b v1.6.0 https://github.com/webmproject/libwebp.git
     cd libwebp
+    git apply ../patches/libwebp.patch
 win:
     nmake /f Makefile.vc CFG=debug-static OBJDIR=out RTLIBCFG=static all
     nmake /f Makefile.vc CFG=release-static OBJDIR=out RTLIBCFG=static all
@@ -1054,8 +1065,10 @@ mac:
 """)
 
 stage('libjxl', """
-    git clone -b v0.12.0 --recursive https://github.com/libjxl/libjxl.git
+depends:patches/libjxl.patch
+    git clone -b v0.13.0 --recursive https://github.com/libjxl/libjxl.git
     cd libjxl
+    git apply ../patches/libjxl.patch
     cd third_party
     cd brotli
     git checkout v1.2.1
@@ -1107,7 +1120,7 @@ depends:patches/libvpx/*.patch
     cd libvpx
     git checkout v1.14.1
 win:
-    for /r %%i in (..\\patches\\libvpx\\*) do git apply %%i
+    for /f "delims=" %%i in ('dir /b /a-d /on ..\\patches\\libvpx\\*.patch') do (git apply "..\\patches\\libvpx\\%%i" || exit /b 1)
 
     SET PATH=%THIRDPARTY_DIR%\\msys64\\usr\\bin;%PATH%
     SET CHERE_INVOKING=enabled_from_arguments
@@ -1151,7 +1164,8 @@ mac:
     --disable-docs \
     --enable-vp8 \
     --enable-vp9 \
-    --enable-webm-io
+    --enable-webm-io \
+    --size-limit=4096x4096
 
     make $MAKE_THREADS_CNT
 
@@ -1164,7 +1178,7 @@ mac:
 """)
 
 stage('liblcms2', """
-    git clone -b lcms2.16 https://github.com/mm2/Little-CMS.git liblcms2
+    git clone -b lcms2.20 https://github.com/mm2/Little-CMS.git liblcms2
     cd liblcms2
 win:
 depends:python/Scripts/activate.bat
@@ -1203,22 +1217,19 @@ win:
 """)
 
 stage('regex', """
-    git clone -b boost-1.83.0 https://github.com/boostorg/regex.git
+    git clone -b boost-1.92.0 https://github.com/boostorg/regex.git
 """)
 
-# FFmpeg 8.1.4, ahead of Telegram Desktop (CVE-2026-145314). It has all of
-# patches/ffmpeg except these three. Keep in sync with centos_env/Dockerfile.
 stage('ffmpeg', """
     git clone -b release/8.1 https://github.com/FFmpeg/FFmpeg.git ffmpeg
     cd ffmpeg
     git checkout b591b1fc0f69af869a2462963b96ef8aeeb456b6
 depends:cache_keys/opus
-depends:patches/ffmpeg/0002-append-mov-pssh-side-data-in-linear-time.patch
-depends:patches/ffmpeg/0014-parse-vorbis-extradata-once.patch
-depends:patches/ffmpeg/0018-allow-ffnvcodec-on-any-target.patch
-    git apply ../patches/ffmpeg/0002-append-mov-pssh-side-data-in-linear-time.patch
-    git apply ../patches/ffmpeg/0014-parse-vorbis-extradata-once.patch
-    git apply ../patches/ffmpeg/0018-allow-ffnvcodec-on-any-target.patch
+depends:patches/ffmpeg/*.patch
+win:
+    for /f "delims=" %%i in ('dir /b /a-d /on ..\\patches\\ffmpeg\\*.patch') do (git apply "..\\patches\\ffmpeg\\%%i" || exit /b 1)
+mac:
+    find ../patches/ffmpeg -type f -name '*.patch' -print0 | sort -z | xargs -0 git apply
 win:
 depends:patches/ffmpeg.patch
     git apply ../patches/ffmpeg.patch
@@ -1251,6 +1262,7 @@ mac:
         --disable-network \
         --disable-autodetect \
         --disable-everything \
+        --disable-iamf \
         --enable-protocol=file \
         --enable-libdav1d \
         --enable-libopenh264 \
@@ -1390,7 +1402,7 @@ mac:
 
 stage('libheif', """
 depends:patches/libheif.patch
-    git clone -b v1.23.5 https://github.com/strukturag/libheif.git
+    git clone -b v1.23.7 https://github.com/strukturag/libheif.git
     cd libheif
     git apply ../patches/libheif.patch
 win:
@@ -1455,7 +1467,7 @@ stage('openal-soft', """
     git clone https://github.com/telegramdesktop/openal-soft.git
     cd openal-soft
 win:
-    git checkout d9dc53ab10
+    git checkout 40c0c98fe8
     cmake -B build . ^
         -D LIBTYPE:STRING=STATIC ^
         -D FORCE_STATIC_VCRT=ON ^
@@ -1625,7 +1637,7 @@ if win:
 win32_win64:
     git clone https://github.com/desktop-app/qt6_windows7_patches.git qt6_windows7
     cd qt6_windows7
-    git checkout fd8d5035b25bce04b849b6f87818ad3a2ba66c7d
+    git checkout 1cfa76d15e6c5851b8caab8b643e73a9b21beac6
 """)
 
 if win:
@@ -1633,7 +1645,7 @@ if win:
 win32_win64:
     git clone https://github.com/desktop-app/tg_angle.git
     cd tg_angle
-    git checkout 9fd174a91e6155d1006c5f427366b23006f5d899
+    git checkout efb528a712b4e0575f43c7cc5cdb21643b6da10b
     cmake -B out ^
         -DTG_ANGLE_SPECIAL_TARGET=%SPECIAL_TARGET% ^
         -DTG_ANGLE_ZLIB_INCLUDE_PATH=%LIBS_DIR%/zlib
@@ -1703,24 +1715,24 @@ win:
     cd qtbase
     setlocal enabledelayedexpansion
 win32_win64:
-    for %%i in (..\\..\\qt6_windows7\\*.patch) do (
-        git apply %%i --ignore-whitespace -v
+    for /f "delims=" %%i in ('dir /b /a-d /on ..\\..\\qt6_windows7\\*.patch') do (
+        git apply "..\\..\\qt6_windows7\\%%i" --ignore-whitespace -v
         if errorlevel 1 (
             echo ERROR: Applying patch %%~nxi failed!
             exit /b 1
         )
     )
 win:
-    for /r %%i in (..\\..\\patches\\qtbase_%QT%\\*) do (
-        git apply %%i --ignore-whitespace -v
+    for /f "delims=" %%i in ('dir /b /a-d /on ..\\..\\patches\\qtbase_%QT%\\*.patch') do (
+        git apply "..\\..\\patches\\qtbase_%QT%\\%%i" --ignore-whitespace -v
         if errorlevel 1 (
             echo ERROR: Applying patch %%~nxi failed!
             exit /b 1
         )
     )
     cd ..\\qtsvg
-    for /r %%i in (..\\..\\patches\\qtsvg_%QT%\\*) do (
-        git apply %%i --ignore-whitespace -v
+    for /f "delims=" %%i in ('dir /b /a-d /on ..\\..\\patches\\qtsvg_%QT%\\*.patch') do (
+        git apply "..\\..\\patches\\qtsvg_%QT%\\%%i" --ignore-whitespace -v
         if errorlevel 1 (
             echo ERROR: Applying patch %%~nxi failed!
             exit /b 1
@@ -1795,7 +1807,7 @@ win:
 stage('tg_owt', """
     git clone https://github.com/desktop-app/tg_owt.git
     cd tg_owt
-    git checkout a9aea5d1b0bb02a9646941906d671186e9b8bace
+    git checkout b0f60203a4348eb4062346a18276170a499f9234
     git submodule update --init --recursive
 depends:cache_keys/opus
 win:
@@ -1805,6 +1817,7 @@ win:
     SET LIBVPX_PATH=$USED_PREFIX/include
     SET OPENH264_PATH=$USED_PREFIX/include
     SET FFMPEG_PATH=$LIBS_DIR/ffmpeg
+    SET DAV1D_PATH=$USED_PREFIX/include
     cmake -B out \
         -DCMAKE_MSVC_RUNTIME_LIBRARY="MultiThreaded$<$<CONFIG:Debug>:Debug>" \
         -DTG_OWT_BUILD_AUDIO_BACKENDS=OFF \
@@ -1814,7 +1827,8 @@ win:
         -DTG_OWT_OPUS_INCLUDE_PATH=$OPUS_PATH \
         -DTG_OWT_LIBVPX_INCLUDE_PATH=$LIBVPX_PATH \
         -DTG_OWT_OPENH264_INCLUDE_PATH=$OPENH264_PATH \
-        -DTG_OWT_FFMPEG_INCLUDE_PATH=$FFMPEG_PATH
+        -DTG_OWT_FFMPEG_INCLUDE_PATH=$FFMPEG_PATH \
+        -DTG_OWT_DAV1D_INCLUDE_PATH=$DAV1D_PATH
     cmake --build out --config Debug
 release:
     cmake --build out --config Release
@@ -1824,6 +1838,7 @@ mac:
     LIBVPX_PATH=$USED_PREFIX/include
     OPENH264_PATH=$USED_PREFIX/include
     FFMPEG_PATH=$USED_PREFIX/include
+    DAV1D_PATH=$USED_PREFIX/include
     mkdir out
     cd out
     mkdir Debug.x86_64
@@ -1838,7 +1853,8 @@ mac:
         -DTG_OWT_OPUS_INCLUDE_PATH=$OPUS_PATH \
         -DTG_OWT_LIBVPX_INCLUDE_PATH=$LIBVPX_PATH \
         -DTG_OWT_OPENH264_INCLUDE_PATH=$OPENH264_PATH \
-        -DTG_OWT_FFMPEG_INCLUDE_PATH=$FFMPEG_PATH ../..
+        -DTG_OWT_FFMPEG_INCLUDE_PATH=$FFMPEG_PATH \
+        -DTG_OWT_DAV1D_INCLUDE_PATH=$DAV1D_PATH ../..
     cmake --build .
     cd ..
     mkdir Debug.arm64
@@ -1853,7 +1869,8 @@ mac:
         -DTG_OWT_OPUS_INCLUDE_PATH=$OPUS_PATH \
         -DTG_OWT_LIBVPX_INCLUDE_PATH=$LIBVPX_PATH \
         -DTG_OWT_OPENH264_INCLUDE_PATH=$OPENH264_PATH \
-        -DTG_OWT_FFMPEG_INCLUDE_PATH=$FFMPEG_PATH ../..
+        -DTG_OWT_FFMPEG_INCLUDE_PATH=$FFMPEG_PATH \
+        -DTG_OWT_DAV1D_INCLUDE_PATH=$DAV1D_PATH ../..
     cmake --build .
     cd ..
     mkdir Debug
@@ -1870,7 +1887,8 @@ release:
         -DTG_OWT_OPUS_INCLUDE_PATH=$OPUS_PATH \
         -DTG_OWT_LIBVPX_INCLUDE_PATH=$LIBVPX_PATH \
         -DTG_OWT_OPENH264_INCLUDE_PATH=$OPENH264_PATH \
-        -DTG_OWT_FFMPEG_INCLUDE_PATH=$FFMPEG_PATH ../..
+        -DTG_OWT_FFMPEG_INCLUDE_PATH=$FFMPEG_PATH \
+        -DTG_OWT_DAV1D_INCLUDE_PATH=$DAV1D_PATH ../..
     cmake --build .
     cd ..
     mkdir Release.arm64
@@ -1884,7 +1902,8 @@ release:
         -DTG_OWT_OPUS_INCLUDE_PATH=$OPUS_PATH \
         -DTG_OWT_LIBVPX_INCLUDE_PATH=$LIBVPX_PATH \
         -DTG_OWT_OPENH264_INCLUDE_PATH=$OPENH264_PATH \
-        -DTG_OWT_FFMPEG_INCLUDE_PATH=$FFMPEG_PATH ../..
+        -DTG_OWT_FFMPEG_INCLUDE_PATH=$FFMPEG_PATH \
+        -DTG_OWT_DAV1D_INCLUDE_PATH=$DAV1D_PATH ../..
     cmake --build .
     cd ..
     mkdir Release
@@ -2061,6 +2080,8 @@ stage('tmarkdown', """
 stage('tdesktop_rust', """
 version: 3.""" + tlottieRevision + '.' + walletEngineRevision + '.' + tinyasrRevision + '.' + tinylidRevision + '.' + tmathRevision + '.' + tmarkdownRevision + """
 depends:patches/wallet-engine.patch
+depends:patches/tdesktop_rust/Cargo.toml
+depends:patches/tdesktop_rust/Cargo.lock
 win:
     SET "RUSTUP_HOME=%THIRDPARTY_DIR%\\rust\\rustup"
     SET "CARGO_HOME=%THIRDPARTY_DIR%\\rust\\cargo"
@@ -2086,13 +2107,9 @@ win:
     echo pub use ::tinylid;>> src\\lib.rs
     echo pub use ::tmath_c;>> src\\lib.rs
     echo pub use ::tmarkdown_c;>> src\\lib.rs
-    cargo add --path ..\\tlottie --features c-api
-    cargo add --path ..\\wallet-engine
-    cargo add --path ..\\tinyasr --features c-api
-    cargo add --path ..\\tinylid --features c-api
-    cargo add --path ..\\tmath\\ffi
-    cargo add --path ..\\tmarkdown\\ffi
-    cargo rustc --lib --release ^
+    copy /Y ..\\patches\\tdesktop_rust\\Cargo.toml .
+    copy /Y ..\\patches\\tdesktop_rust\\Cargo.lock .
+    cargo rustc --locked --lib --release ^
         --crate-type staticlib --crate-type cdylib ^
         %RUST_BUILD_STD% ^
         --target %RUST_TARGET% ^
@@ -2127,14 +2144,9 @@ mac:
     cargo new --lib --vcs none tdesktop_rust
     cd tdesktop_rust
     printf 'pub use ::tlottie;\\npub use ::wallet_engine;\\npub use ::tinyasr;\\npub use ::tinylid;\\npub use ::tmath_c;\\npub use ::tmarkdown_c;\\n' > src/lib.rs
-    cargo add --path ../tlottie --features c-api
-    cargo add --path ../wallet-engine
-    cargo add --path ../tinyasr --features c-api
-    cargo add --path ../tinylid --features c-api
-    cargo add --path ../tmath/ffi
-    cargo add --path ../tmarkdown/ffi
+    cp ../patches/tdesktop_rust/Cargo.toml ../patches/tdesktop_rust/Cargo.lock .
     buildOneArch() {
-        cargo rustc --lib --release \\
+        cargo rustc --locked --lib --release \\
             --crate-type staticlib --crate-type cdylib \\
             --target $1 \\
             --config "profile.release.opt-level='z'" \\

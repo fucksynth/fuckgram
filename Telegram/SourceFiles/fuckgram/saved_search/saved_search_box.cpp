@@ -198,7 +198,7 @@ protected:
 private:
 	[[nodiscard]] int rowHeight() const;
 	[[nodiscard]] int rowAt(QPoint position) const;
-	void paintRow(Painter &p, Entry &entry, int top, bool selected);
+	void paintRow(QPainter &p, Entry &entry, int top, bool selected);
 	void setSelected(int index);
 	void checkNeedMore();
 
@@ -283,7 +283,7 @@ int List::resizeGetHeight(int newWidth) {
 }
 
 void List::paintEvent(QPaintEvent *e) {
-	auto p = Painter(this);
+	auto p = QPainter(this);
 	const auto clip = e->rect();
 	const auto height = rowHeight();
 
@@ -302,7 +302,7 @@ void List::paintEvent(QPaintEvent *e) {
 	}
 }
 
-void List::paintRow(Painter &p, Entry &entry, int top, bool selected) {
+void List::paintRow(QPainter &p, Entry &entry, int top, bool selected) {
 	const auto padding = style::ConvertScale(10);
 	const auto photo = style::ConvertScale(42);
 	const auto left = st::boxRowPadding.left();
@@ -329,14 +329,15 @@ void List::paintRow(Painter &p, Entry &entry, int top, bool selected) {
 	p.setFont(st::normalFont);
 	p.setPen(st::windowSubTextFg);
 	const auto dateWidth = st::normalFont->width(entry.dateText);
-	p.drawTextRight(right, y, outer, entry.dateText, dateWidth);
+	Ui::DrawTextRight(p, right, y, outer, entry.dateText, dateWidth);
 
 	p.setFont(st::semiboldFont);
 	p.setPen(st::windowBoldFg);
 	const auto nameWidth = std::max(
 		textWidth - dateWidth - st::normalFont->spacew * 2,
 		0);
-	p.drawTextLeft(
+	Ui::DrawTextLeft(
+		p,
 		textLeft,
 		y,
 		outer,
@@ -351,13 +352,14 @@ void List::paintRow(Painter &p, Entry &entry, int top, bool selected) {
 		? tr::fg_saved_search_tag_deleted(tr::now)
 		: tr::fg_saved_search_tag_edited(tr::now);
 	const auto tagWidth = st::normalFont->width(tag);
-	p.drawTextLeft(textLeft, y, outer, tag, tagWidth);
+	Ui::DrawTextLeft(p, textLeft, y, outer, tag, tagWidth);
 	if (!entry.senderName.isEmpty()) {
 		const auto senderLeft = textLeft + tagWidth + st::normalFont->spacew;
 		const auto available = textLeft + textWidth - senderLeft;
 		if (available > 0) {
 			p.setPen(st::windowSubTextFg);
-			p.drawTextLeft(
+			Ui::DrawTextLeft(
+				p,
 				senderLeft,
 				y,
 				outer,

@@ -4,7 +4,7 @@
 # Ensure diffs have LF endings
 *.diff text eol=lf
 *.bat text eol=crlf
-Telegram/build/prune_libraries.sh text eol=lf
+Telegram/build/libraries_prune.sh text eol=lf
 
 # Keep the zxcvbn word lists byte-identical to upstream so their digests hold
 Telegram/Resources/zxcvbn/*.txt text eol=lf

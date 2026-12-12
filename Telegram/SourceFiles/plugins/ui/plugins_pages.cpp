@@ -143,7 +143,7 @@ int PageRow::resizeGetHeight(int newWidth) {
 }
 
 void PageRow::paintEvent(QPaintEvent *e) {
-	auto p = Painter(this);
+	auto p = QPainter(this);
 	paintRipple(p, 0, 0);
 	const auto &padding = st::pluginsPageRowPadding;
 	if (_icon) {
@@ -192,7 +192,8 @@ void PageRow::paintEvent(QPaintEvent *e) {
 		const auto value = font->elided(_value, width() * 2 / 5);
 		p.setFont(font);
 		p.setPen(st::windowActiveTextFg);
-		p.drawTextRight(
+		Ui::DrawTextRight(
+			p,
 			padding.right(),
 			(height() - font->height) / 2,
 			width(),

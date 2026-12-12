@@ -282,18 +282,18 @@ protected:
 
 private:
 	void paintIcon(
-		Painter &p,
+		QPainter &p,
 		const Item &item,
 		int left,
 		int top,
 		int height,
 		int size,
 		bool selected);
-	void paintHeader(Painter &p, const Item &item, int top);
-	void paintStandard(Painter &p, const Item &item, int top, bool selected);
-	void paintCompact(Painter &p, const Item &item, int top, bool selected);
-	void paintSearchBar(Painter &p, const Item &item, int top, bool selected);
-	void paintTerminal(Painter &p, const Item &item, int top, bool selected);
+	void paintHeader(QPainter &p, const Item &item, int top);
+	void paintStandard(QPainter &p, const Item &item, int top, bool selected);
+	void paintCompact(QPainter &p, const Item &item, int top, bool selected);
+	void paintSearchBar(QPainter &p, const Item &item, int top, bool selected);
+	void paintTerminal(QPainter &p, const Item &item, int top, bool selected);
 	void setSelected(int index, bool scroll);
 	void updateRow(int index);
 	[[nodiscard]] int rowTop(int index) const;
@@ -421,7 +421,7 @@ int List::resizeGetHeight(int newWidth) {
 }
 
 void List::paintEvent(QPaintEvent *e) {
-	auto p = Painter(this);
+	auto p = QPainter(this);
 	const auto clip = e->rect();
 	const auto terminal = (_look == Look::Terminal);
 	if (terminal) {
@@ -467,7 +467,7 @@ void List::paintEvent(QPaintEvent *e) {
 }
 
 void List::paintIcon(
-		Painter &p,
+		QPainter &p,
 		const Item &item,
 		int left,
 		int top,
@@ -493,11 +493,12 @@ void List::paintIcon(
 	}
 }
 
-void List::paintHeader(Painter &p, const Item &item, int top) {
+void List::paintHeader(QPainter &p, const Item &item, int top) {
 	const auto &font = st::semiboldFont;
 	p.setFont(font);
 	p.setPen(st::windowActiveTextFg);
-	p.drawTextLeft(
+	Ui::DrawTextLeft(
+		p,
 		_metrics.skip,
 		top + _metrics.header - font->height - style::ConvertScale(3),
 		width(),
@@ -505,7 +506,7 @@ void List::paintHeader(Painter &p, const Item &item, int top) {
 }
 
 void List::paintStandard(
-		Painter &p,
+		QPainter &p,
 		const Item &item,
 		int top,
 		bool selected) {
@@ -524,7 +525,8 @@ void List::paintStandard(
 		const auto stateWidth = font->width(item.state);
 		p.setFont(font);
 		p.setPen(st::windowSubTextFg);
-		p.drawTextLeft(
+		Ui::DrawTextLeft(
+			p,
 			width() - right - stateWidth,
 			top + (height - font->height) / 2,
 			width(),
@@ -537,7 +539,8 @@ void List::paintStandard(
 	p.setPen(st::windowFg);
 	const auto title = font->elided(item.title, available);
 	if (item.subtitle.isEmpty()) {
-		p.drawTextLeft(
+		Ui::DrawTextLeft(
+			p,
 			left,
 			top + (height - font->height) / 2,
 			width(),
@@ -546,9 +549,10 @@ void List::paintStandard(
 	}
 	const auto gap = style::ConvertScale(2);
 	const auto titleTop = top + (height - font->height * 2 - gap) / 2;
-	p.drawTextLeft(left, titleTop, width(), title);
+	Ui::DrawTextLeft(p, left, titleTop, width(), title);
 	p.setPen(st::windowSubTextFg);
-	p.drawTextLeft(
+	Ui::DrawTextLeft(
+		p,
 		left,
 		titleTop + font->height + gap,
 		width(),
@@ -556,7 +560,7 @@ void List::paintStandard(
 }
 
 void List::paintCompact(
-		Painter &p,
+		QPainter &p,
 		const Item &item,
 		int top,
 		bool selected) {
@@ -585,7 +589,8 @@ void List::paintCompact(
 		} else {
 			p.setPen(st::windowSubTextFg);
 		}
-		p.drawTextLeft(
+		Ui::DrawTextLeft(
+			p,
 			width() - right - asideWidth,
 			top + (height - font->height) / 2,
 			width(),
@@ -599,7 +604,8 @@ void List::paintCompact(
 	} else {
 		p.setPen(st::windowFg);
 	}
-	p.drawTextLeft(
+	Ui::DrawTextLeft(
+		p,
 		left,
 		top + (height - font->height) / 2,
 		width(),
@@ -607,7 +613,7 @@ void List::paintCompact(
 }
 
 void List::paintSearchBar(
-		Painter &p,
+		QPainter &p,
 		const Item &item,
 		int top,
 		bool selected) {
@@ -642,7 +648,8 @@ void List::paintSearchBar(
 			width() / 3);
 		p.setFont(font);
 		p.setPen(st::windowSubTextFg);
-		p.drawTextLeft(
+		Ui::DrawTextLeft(
+			p,
 			width() - right - asideWidth,
 			top + (height - font->height) / 2,
 			width(),
@@ -652,7 +659,8 @@ void List::paintSearchBar(
 	}
 	p.setFont(font);
 	p.setPen(st::windowFg);
-	p.drawTextLeft(
+	Ui::DrawTextLeft(
+		p,
 		left,
 		top + (height - font->height) / 2,
 		width(),
@@ -660,7 +668,7 @@ void List::paintSearchBar(
 }
 
 void List::paintTerminal(
-		Painter &p,
+		QPainter &p,
 		const Item &item,
 		int top,
 		bool selected) {
@@ -675,19 +683,20 @@ void List::paintTerminal(
 	p.setFont(font);
 
 	p.setPen(selected ? TerminalSelectedFg() : TerminalDim());
-	p.drawTextLeft(skip, y, width(), TerminalKind(item.kind));
+	Ui::DrawTextLeft(p, skip, y, width(), TerminalKind(item.kind));
 
 	auto right = skip;
 	if (!item.state.isEmpty()) {
 		const auto state = u"["_q + item.state + u"]"_q;
 		const auto stateWidth = font->width(state);
 		p.setPen(TerminalDim());
-		p.drawTextLeft(width() - right - stateWidth, y, width(), state);
+		Ui::DrawTextLeft(p, width() - right - stateWidth, y, width(), state);
 		right += stateWidth + skip;
 	}
 	const auto left = skip + column;
 	p.setPen(selected ? TerminalSelectedFg() : TerminalFg());
-	p.drawTextLeft(
+	Ui::DrawTextLeft(
+		p,
 		left,
 		y,
 		width(),
@@ -788,7 +797,7 @@ int Hint::DefaultHeight() {
 }
 
 void Hint::paintEvent(QPaintEvent *e) {
-	auto p = Painter(this);
+	auto p = QPainter(this);
 	const auto terminal = (_look == Look::Terminal);
 	const auto font = terminal
 		? st::normalFont->monospace()
@@ -802,7 +811,8 @@ void Hint::paintEvent(QPaintEvent *e) {
 	}
 	p.setFont(font);
 	const auto skip = MetricsFor(_look).skip;
-	p.drawTextLeft(
+	Ui::DrawTextLeft(
+		p,
 		skip,
 		(height() - font->height) / 2,
 		width(),
