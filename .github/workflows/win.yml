@@ -274,7 +274,7 @@ jobs:
       # The header is written after the time fix above: only the updater is
       # compiled again. Builds without them do not update themselves.
       - name: Stamp the release build.
-        if: env.BUILD_TYPE == 'Release' && github.ref == 'refs/heads/release'
+        if: env.BUILD_TYPE == 'Release' && (github.ref == 'refs/heads/release' || inputs.release_version)
         shell: bash
         run: |
           cd "$TBUILD/$REPO_NAME"

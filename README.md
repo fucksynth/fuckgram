@@ -5,7 +5,7 @@
 [ english | [русский](README-RU.md) ]
 
 fuckgram is a telegram client for your pc with lua plugins. it's built on
-[telegram desktop](https://github.com/telegramdesktop/tdesktop) 7.5.1 and
+[telegram desktop](https://github.com/telegramdesktop/tdesktop) 7.5.3 and
 packs everything from [ayugram desktop](https://github.com/AyuGram/AyuGramDesktop).
 
 [![windows](https://github.com/fucksynth/fuckgram/actions/workflows/win.yml/badge.svg?branch=release)](https://github.com/fucksynth/fuckgram/actions/workflows/win.yml)
@@ -17,7 +17,7 @@ plugins: [@fuckgramplugins](https://t.me/fuckgramplugins) ·
 [official plugins](https://github.com/fucksynth/fuckgram-plugins)
 
 > we ship builds for windows 10+ and linux, both x64 (qt 6). the freshest
-> release is [7.5.1.1](https://github.com/fucksynth/fuckgram/releases/latest).
+> release is [7.5.3](https://github.com/fucksynth/fuckgram/releases/latest).
 > no macos builds yet, sorry.
 
 ## download

@@ -195,7 +195,7 @@ jobs:
       # (Telegram/SourceFiles/fuckgram/fuckgram_updater.cpp), as on Windows:
       # builds without them do not update themselves.
       - name: Stamp the release build.
-        if: env.BUILD_TYPE == 'Release' && github.ref == 'refs/heads/release'
+        if: env.BUILD_TYPE == 'Release' && (github.ref == 'refs/heads/release' || inputs.release_version)
         run: |
           printf '#pragma once\n\n// Written by CI.\n#define FUCKGRAM_COMMIT "%s"\n#define FUCKGRAM_COMMIT_TIME %s\n' \
             "$(git rev-parse HEAD)" "$(git log -1 --format=%ct HEAD)" \

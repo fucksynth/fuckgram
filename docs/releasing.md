@@ -43,6 +43,11 @@ update.
 
 ## By hand
 
+When `release` has no libraries cache, run both workflows with
+`release_version` on the branch that has it: the builds get stamped, but no
+draft is made. Put their artifacts into a draft by hand, with the tag on the
+same commit, and move `release` to that commit.
+
 You can also make a release without the workflow. It needs:
 
 - a zip with `win` and `x64` in its name, containing `fuckgram.exe` from a
